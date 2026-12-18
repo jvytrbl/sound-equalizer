@@ -3,18 +3,16 @@
 #   2. writes fastlane/metadata/android/en-US/changelogs/<versionCode>.txt from the commits since the last release,
 #   3. commits both as "chore: version bump to v<version>" and pushes it to main,
 #   4. builds the APK signed with the release key and publishes the GitHub release, which creates the tag
-#      Equalizer314-v<version> that F-Droid picks the release up from (UpdateCheckMode: Tags).
+#      Trblwave-v<version>; Obtainium picks the APK up from the release.
 # If versionName has no tag yet (bumped by hand), that version is released as it is, and a changelog already
 # written by hand for the new versionCode is used instead of the generated one.
 #
-# Pushing a tag Equalizer314-v<versionName> by hand also works: that commit is built and released as it is.
+# Pushing a tag Trblwave-v<versionName> by hand also works: that commit is built and released as it is.
 #
 # The notes come from semantic commit subjects, like Launcher314's: "feat: x" → "Added x", "fix: x; issue #12" →
 # "Fixed x - issue #12"; fixes without an issue, "perf: …" and merged pull requests go after a blank line.
 # chore/docs/ci/refactor/… and subjects without a type are left out (the run's summary lists the untyped ones).
 #
-# F-Droid rebuilds every release from source and only publishes it when its build is byte-identical to the APK
-# attached here (Equalizer314-v<version>.apk), so the APK must be signed with the key in AllowedAPKSigningKeys.
 name: Release
 
 on:
@@ -33,7 +31,7 @@ on:
         type: boolean
         default: false
   push:
-    tags: ['Equalizer314-v*']
+    tags: ['Trblwave-v*']
 
 permissions:
   contents: read
@@ -48,9 +46,9 @@ defaults:
     shell: bash
 
 env:
-  TAG_PREFIX: Equalizer314-v
-  # SHA-256 of the release certificate, as in F-Droid's AllowedAPKSigningKeys
-  RELEASE_CERT_SHA256: 7a8368d18ad64294f9aadf4b736adcd15cb0cb88c6b9dc2e0bd5f1e461b83e52
+  TAG_PREFIX: Trblwave-v
+  # Optional: SHA-256 of your release certificate (repository variable RELEASE_CERT_SHA256). When set, a release signed with any other key fails.
+  RELEASE_CERT_SHA256: ${{ vars.RELEASE_CERT_SHA256 }}
   # same versions as app/build.gradle.kts and F-Droid's recipe (ndk: r27c)
   NDK_VERSION: 27.2.12479018
   CMAKE_VERSION: 3.22.1
@@ -259,10 +257,10 @@ jobs:
 
       - name: Release key
         env:
-          KEYSTORE_BASE64: ${{ secrets.EQUALIZER314_KEYSTORE_BASE64 }}
-          STORE_PASSWORD: ${{ secrets.EQUALIZER314_STORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.EQUALIZER314_KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.EQUALIZER314_KEY_PASSWORD }}
+          KEYSTORE_BASE64: ${{ secrets.TRBLWAVE_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.TRBLWAVE_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.TRBLWAVE_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.TRBLWAVE_KEY_PASSWORD }}
         run: |
           # Gradle reads ORG_GRADLE_PROJECT_* as the RELEASE_* properties app/build.gradle.kts signs with.
           if [ -n "$KEYSTORE_BASE64" ]; then
@@ -302,8 +300,8 @@ jobs:
           apk="$(ls dist/*.apk)"
           certs="$("$apksigner" verify --print-certs "$apk")"
           sha="$(sed -n 's/.*certificate SHA-256 digest: //p' <<<"$certs" | head -n 1)"
-          if [ "$RELEASING" = true ] && [ "$sha" != "$RELEASE_CERT_SHA256" ]; then
-            echo "::error::$apk is signed with $sha, not the release key F-Droid expects"
+          if [ "$RELEASING" = true ] && [ -n "$RELEASE_CERT_SHA256" ] && [ "$sha" != "$RELEASE_CERT_SHA256" ]; then
+            echo "::error::$apk is signed with $sha, not the release key in RELEASE_CERT_SHA256"
             exit 1
           fi
           {

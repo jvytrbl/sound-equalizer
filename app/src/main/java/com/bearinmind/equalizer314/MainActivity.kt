@@ -330,7 +330,7 @@ class  MainActivity : AppCompatActivity() {
         val intent = android.content.Intent(android.content.Intent.ACTION_CREATE_DOCUMENT).apply {
             addCategory(android.content.Intent.CATEGORY_OPENABLE)
             type = "application/json"
-            putExtra(android.content.Intent.EXTRA_TITLE, "Equalizer314-backup.json")
+            putExtra(android.content.Intent.EXTRA_TITLE, "Trblwave-backup.json")
         }
         backupExportLauncher.launch(intent)
     }

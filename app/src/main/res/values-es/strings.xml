@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Equalizer314</string>
+    <string name="app_name">Trblwave</string>
 
     <string name="audio_effects_pipeline">Cadena de efectos de audio</string>
     <string name="drag_the_handle_on_the_left">Arrastra el controlador a la izquierda de cada tarjeta de efecto para reordenar la cadena de procesamiento. El flujo de audio empieza en la Entrada de canal y termina en la Salida de audio. DynamicsProcessing es el EQ principal, el MBC y el limitador que expone la app; los demás efectos que pueden conectarse a la entrada de canal se pueden tocar y editar aquí mismo, en una pantalla nueva.</string>
