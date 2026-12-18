@@ -176,6 +176,26 @@ class EqService : Service() {
         refreshSessionProcessing()
     }
 
+    /** Easy mode: [change] is now the output — remember it and switch to its sound and boost. */
+    private fun applyEasyRoute(change: AudioRoutingMonitor.RouteChange) {
+        val p = EqPreferencesManager(this)
+        val store = com.bearinmind.equalizer314.state.EasyStore(this)
+        store.migrateIfNeeded(p)
+        val m = store.load()
+        m.routeTo(change.key, change.label, System.currentTimeMillis())
+        store.save(m)
+        store.applyToEngine(m, p)
+        applyEasySound()
+        sendBroadcast(Intent(com.bearinmind.equalizer314.state.EasyStore.ACTION_EASY_CHANGED).setPackage(packageName))
+    }
+
+    /** Easy mode: push the saved 10-slider sound to the live global DP; per-app effects follow the prefs listener. */
+    fun applyEasySound() {
+        val gains = runCatching { EqPreferencesManager(this).getSimpleEqGains() }.getOrNull() ?: return
+        if (dynamicsManager.isActive) dynamicsManager.updateFromEqualizer(EqPreferencesManager.simpleEqFor(gains))
+        refreshSessionProcessing()
+    }
+
     /** Volume boost changed: feed the new gain to the global DP's input stage and turn its limiter on/off to match. */
     private fun applyVolumeBoost() {
         DynamicsProcessingManager.volumeBoostDb = EqPreferencesManager(this).getVolumeBoostDb()
@@ -640,7 +660,9 @@ class EqService : Service() {
                 lastDeviceLabel = change.label
                 staticLastDeviceKey = change.key
                 staticLastDeviceLabel = change.label
-                coordinator.onRouteChange(change)
+                // Easy mode: each device's own sound + boost (EasyStore); Advanced keeps the preset bindings.
+                if (EqPreferencesManager(this@EqService).isEasyMode()) applyEasyRoute(change)
+                else coordinator.onRouteChange(change)
                 // Physical output change → device lifecycle with the route-change recreate.
                 handleDeviceRouteLifecycle(change.key, recreateOnActive = true)
                 refreshSessionProcessing()

@@ -26,6 +26,8 @@ class RouteSwitchCoordinator(
     fun onRouteChange(change: AudioRoutingMonitor.RouteChange, force: Boolean = false) {
         // Remember the device even without a binding — feeds the "seen devices" list.
         eqPrefs.rememberSeenDevice(change.key, change.label)
+        // Easy mode switches sounds per device itself (EasyStore); the preset bindings stay for Advanced.
+        if (eqPrefs.isEasyMode()) return
 
         // Auto-switch off: still populate seen-devices, never overwrite the loaded preset.
         if (!eqPrefs.getDeviceAutoSwitchEnabled()) {
@@ -78,7 +80,7 @@ class RouteSwitchCoordinator(
 
     /** Playing-set update (System-wide): the first playing bound app drives the EQ, "Disable EQ" bypasses it. Returns true when anything changed. */
     fun onPlayingAppsChanged(playing: Set<String>, force: Boolean = false): Boolean {
-        if (eqPrefs.getAudioRoutingMode() == 1) return endAppOverride()
+        if (eqPrefs.getAudioRoutingMode() == 1 || eqPrefs.isEasyMode()) return endAppOverride()
         if (!force && playing == lastPlaying) return false
         lastPlaying = playing
         val prevPkg = eqPrefs.getAppliedAppPackage()

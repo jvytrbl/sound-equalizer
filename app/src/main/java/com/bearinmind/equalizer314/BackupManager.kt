@@ -12,6 +12,7 @@ object BackupManager {
         "custom_presets",   // the shared custom-preset pool
         "device_bindings",  // per-output-device preset bindings
         "app_bindings",     // per-app session bindings
+        "easy_mode",        // Trblwave Easy mode: presets, devices and their sound + boost
     )
     // Probed from the running device's audio engine — never carry it to another phone in a backup.
     private val DEVICE_LOCAL_KEYS = setOf("reverbExtraParamsSupported")
