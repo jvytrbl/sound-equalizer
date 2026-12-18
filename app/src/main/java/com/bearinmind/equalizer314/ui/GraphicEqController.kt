@@ -235,14 +235,14 @@ class GraphicEqController(
             setPadding(bubblePad, (4 * density).toInt(), bubblePad, (4 * density).toInt())
         }
         val hzText = TextView(activity).apply {
-            text = formatHz(band.frequency)
+            text = hzLabel(band.frequency)
             textSize = hzDbSize
             setTextColor(0xFFAAAAAA.toInt())
             gravity = android.view.Gravity.CENTER
             maxLines = 1
         }
         val dbText = TextView(activity).apply {
-            text = "${String.format("%.1f", band.gain)} dB"
+            text = dbLabel(band.gain)
             textSize = hzDbSize
             setTextColor(if (isLpHp) 0xFF555555.toInt() else 0xFFAAAAAA.toInt())
             gravity = android.view.Gravity.CENTER
@@ -258,8 +258,19 @@ class GraphicEqController(
         paramBubble.addView(hzText)
         paramBubble.addView(dbText)
         paramBubble.addView(qText)
-        paramBubble.setOnClickListener {
-            showBandEditDialog(bandIndex, hzText, dbText, qText)
+        if (easy) {
+            // Readable words, shrunk only as far as the card needs; no Q and no number-entry dialog.
+            qText.visibility = View.GONE
+            for (t in listOf(hzText, dbText)) {
+                t.maxLines = 2
+                androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
+                    t, 11, 14, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+                t.setTextColor(0xFFE2E2E2.toInt())
+            }
+        } else {
+            paramBubble.setOnClickListener {
+                showBandEditDialog(bandIndex, hzText, dbText, qText)
+            }
         }
         cardContent.addView(paramBubble)
 
@@ -296,8 +307,8 @@ class GraphicEqController(
                     qText.text = "${String.format("%.2f", value)} Q"
                 } else {
                     eq.updateBand(bandIndex, b.frequency, value, b.filterType, b.q)
-                    hzText.text = formatHz(b.frequency)
-                    dbText.text = "${String.format("%.1f", value)} dB"
+                    hzText.text = hzLabel(b.frequency)
+                    dbText.text = dbLabel(value)
                 }
                 graphView.setParametricEqualizer(eq)
                 onEqChanged()
@@ -325,7 +336,7 @@ class GraphicEqController(
                     } else {
                         slider.value = 0f
                         eq.updateBand(bandIndex, b.frequency, 0f, b.filterType, b.q)
-                        dbText.text = "0.0 dB"
+                        dbText.text = dbLabel(0f)
                     }
                     graphView.setParametricEqualizer(eq)
                     onEqChanged()
@@ -442,6 +453,11 @@ class GraphicEqController(
             }
         }
         cardContent.addView(colorBtn)
+        if (easy) {
+            // Filter type and colour are expert controls.
+            filterBtn.visibility = View.GONE
+            colorBtn.visibility = View.GONE
+        }
 
         card.addView(cardContent)
         return card
@@ -534,6 +550,11 @@ class GraphicEqController(
             .setNegativeButton(activity.getString(R.string.cancel), null)
             .show()
     }
+
+    /** Easy mode: plain band name / loudness word in place of Hz and dB. */
+    private val easy: Boolean get() = state.eqPrefs.isEasyMode()
+    private fun hzLabel(hz: Float): String = if (easy) PlainLabels.bandName(activity, hz) else formatHz(hz)
+    private fun dbLabel(db: Float): String = if (easy) PlainLabels.level(activity, db) else "${String.format("%.1f", db)} dB"
 
     fun formatHz(hz: Float): String {
         return when {

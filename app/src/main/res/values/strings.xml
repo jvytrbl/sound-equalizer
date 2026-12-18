@@ -476,4 +476,79 @@
     </plurals>
     <string name="output_session_compatibility">Audio output compatibility</string>
     <string name="output_session_compatibility_description">Use app audio sessions when system-wide processing does not reach your output. System-wide applies the current settings to all detected media sessions; Session-based keeps app presets. Requires session detection. New sessions may take a moment to attach.</string>
+    <!-- Trblwave: Easy mode -->
+    <string name="plain_band_rumble">Rumble</string>
+    <string name="plain_band_deep_bass">Deep bass</string>
+    <string name="plain_band_bass">Bass</string>
+    <string name="plain_band_warmth">Warmth</string>
+    <string name="plain_band_body">Body</string>
+    <string name="plain_band_voice">Voice</string>
+    <string name="plain_band_edge">Edge</string>
+    <string name="plain_band_clarity">Clarity</string>
+    <string name="plain_band_crisp">Crisp</string>
+    <string name="plain_band_sparkle">Sparkle</string>
+    <string name="plain_level_much_less">Much less</string>
+    <string name="plain_level_less">Less</string>
+    <string name="plain_level_bit_less">A bit less</string>
+    <string name="plain_level_normal">Normal</string>
+    <string name="plain_level_bit_more">A bit more</string>
+    <string name="plain_level_more">More</string>
+    <string name="plain_level_much_more">Much more</string>
+    <string name="plain_band_level">%1$s: %2$s</string>
+
+    <string name="easy_mode">Easy mode</string>
+    <string name="easy_mode_desc">Simple words and only the essentials. Turn off to see every expert setting.</string>
+    <string name="easy_choice_title">How do you want to use Trblwave?</string>
+    <string name="easy_choice_body">Easy shows only what you need to shape your sound, in plain words. Advanced shows every expert setting. You can switch any time with the Easy mode switch on the main screen.</string>
+    <string name="easy_choice_easy">Easy (recommended)</string>
+    <string name="easy_choice_advanced">Advanced</string>
+    <string name="mode_curve">Curve</string>
+    <string name="mode_sliders">Sliders</string>
+
+    <string name="easy_quick_sounds">Quick sounds</string>
+    <string name="easy_preset_normal">Normal</string>
+    <string name="easy_preset_bass_boost">Bass boost</string>
+    <string name="easy_preset_clear_vocals">Clear vocals</string>
+    <string name="easy_preset_bright">Bright</string>
+    <string name="easy_preset_podcast">Podcast / Voice</string>
+    <string name="easy_preset_applied">%1$s applied</string>
+    <string name="easy_reset">Reset</string>
+    <string name="easy_reset_done">Back to normal</string>
+    <string name="easy_undo">Undo</string>
+    <string name="easy_redo">Redo</string>
+    <string name="easy_save">Save</string>
+
+    <string name="volume_boost">Volume boost</string>
+    <string name="volume_boost_desc">Makes everything louder without touching your phone volume. A built-in safety guard stops it from crackling.</string>
+    <string name="volume_boost_value">%1$d%%</string>
+    <string name="volume_boost_off">Off</string>
+    <string name="volume_boost_warning">High boost: take listening breaks to protect your ears.</string>
+
+    <string name="sound_check">Sound check</string>
+    <string name="sound_check_detect">See which app is playing</string>
+    <string name="sound_check_detect_ok">Allowed</string>
+    <string name="sound_check_detect_missing">Not allowed yet. Tap to allow</string>
+    <string name="sound_check_deep">Find every app (YouTube, browsers…)</string>
+    <string name="sound_check_deep_ok">On</string>
+    <string name="sound_check_deep_missing">Off. Tap for the one-time steps</string>
+    <string name="headphones_fix">Headphones fix</string>
+    <string name="headphones_fix_desc">Turn this on if the EQ works on the phone speaker but not on earbuds, Bluetooth or USB-C.</string>
+    <string name="headphones_fix_pixel_hint">Recommended on Pixel phones.</string>
+    <string name="headphones_fix_needs_detect">Allow “See which app is playing” first, or the EQ can’t reach any app.</string>
+    <string name="sound_check_reaching">EQ is reaching: %1$s</string>
+    <string name="sound_check_reaching_none">EQ isn’t reaching any app yet. Start playing some music.</string>
+    <string name="sound_check_whole_phone">EQ is applied to the whole phone.</string>
+    <string name="sound_check_power_off">EQ is switched off. Tap the power button at the bottom.</string>
+    <string name="deep_detect_title">Find every app: one-time setup</string>
+    <string name="deep_detect_body">Pixel phones hide which app is playing. One command from a computer unlocks it, and it stays unlocked until you uninstall Trblwave.
+
+1. On the phone: Settings → System → Developer options → Wireless debugging → turn on. (No Developer options? Settings → About phone → tap Build number 7 times.)
+2. Tap “Pair device with pairing code”.
+3. On a computer with Android platform-tools on the same Wi-Fi, run:
+   adb pair IP:PORT (from the pop-up), then enter the code
+   adb connect IP:PORT (from the Wireless debugging screen)
+4. Then run the command below (tap Copy to copy it).</string>
+    <string name="deep_detect_copy">Copy command</string>
+    <string name="per_headphone">Settings per headphone</string>
+    <string name="per_headphone_desc">Save a sound for each pair of earbuds, and it switches by itself when they connect.</string>
 </resources>

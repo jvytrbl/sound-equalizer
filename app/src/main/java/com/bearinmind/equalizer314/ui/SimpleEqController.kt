@@ -101,6 +101,12 @@ class SimpleEqController(
         state.pushEqUpdate()
     }
 
+    /** Quick sounds (Easy mode): load [gains] (dB, one per slider) as one undoable step. */
+    fun applyGains(gains: FloatArray) {
+        restoreSnapshot(FloatArray(FREQUENCIES.size) { i -> gains.getOrElse(i) { 0f }.coerceIn(-12f, 12f) })
+        saveSnapshot()
+    }
+
     fun buildSliders() {
         container.removeAllViews()
         presetPickerOpen = false
@@ -173,6 +179,7 @@ class SimpleEqController(
                 eq.getBand(i)?.gain?.coerceIn(-12f, 12f) ?: 0f
             }
             setAllGains(gains)
+            plainLabels = eqPrefs.isEasyMode()
 
             onGainChanged = { bandIndex, gain ->
                 val roundedGain = Math.round(gain * 10f) / 10f // snap to 0.1 dB

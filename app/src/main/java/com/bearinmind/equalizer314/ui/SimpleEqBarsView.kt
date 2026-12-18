@@ -23,6 +23,9 @@ class SimpleEqBarsView @JvmOverloads constructor(
     private val gains = FloatArray(BAND_COUNT) { 0f }
 
     var onGainChanged: ((bandIndex: Int, gain: Float) -> Unit)? = null
+    /** Easy mode: plain band names under the bars, +/− marks above, and a "Bass: More" caption while dragging. */
+    var plainLabels = false
+        set(value) { field = value; invalidate() }
     var onDragEnd: (() -> Unit)? = null
 
     private val density = resources.displayMetrics.density
@@ -61,6 +64,31 @@ class SimpleEqBarsView @JvmOverloads constructor(
             centerLinePaint.color = 0xFFBEBEBE.toInt() // dark #444444
             labelPaint.color = 0xFF696969.toInt()      // dark #999999
         }
+    }
+
+    // Easy-mode text: 12sp names/marks (shrunk per label to fit its column), 15sp drag caption.
+    // Declared after init{}, so labelPaint already has its theme colour here.
+    private val plainPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = labelPaint.color
+        textSize = 12f * resources.displayMetrics.scaledDensity
+        textAlign = Paint.Align.CENTER
+    }
+    private val captionPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textSize = 15f * resources.displayMetrics.scaledDensity
+        textAlign = Paint.Align.CENTER
+        isFakeBoldText = true
+        val night = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+            android.content.res.Configuration.UI_MODE_NIGHT_YES
+        color = if (night) 0xFFE2E2E2.toInt() else 0xFF202020.toInt()
+    }
+    private val fitPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
+
+    /** Draws [text] centred at [x], scaled down (to at most 70 %) so it stays inside [maxWidth]. */
+    private fun drawFitted(canvas: Canvas, text: String, x: Float, y: Float, maxWidth: Float) {
+        fitPaint.set(plainPaint)
+        val w = fitPaint.measureText(text)
+        if (w > maxWidth && w > 0f) fitPaint.textSize = plainPaint.textSize * maxOf(0.7f, maxWidth / w)
+        canvas.drawText(text, x, y, fitPaint)
     }
 
     private val barCornerRadius = 6f * density
@@ -189,6 +217,11 @@ class SimpleEqBarsView @JvmOverloads constructor(
                 canvas.drawRoundRect(barRect, barCornerRadius, barCornerRadius, barPaint)
             }
 
+            if (plainLabels) {
+                // Marks above (the caption replaces them while dragging), plain name below, shrunk to fit the column.
+                if (activeBand < 0) canvas.drawText(PlainLabels.marks(gain), cx, barTop - 4f * density, plainPaint)
+                drawFitted(canvas, PlainLabels.bandName(context, FREQUENCIES[i]), cx, barBottom + plainPaint.textSize + 2f * density, getBarWidth() + getBarGap() - 1f * density)
+            } else {
             // dB label above bar — moves up with the pop animation
             val dbText = String.format("%.1f", gain)
             canvas.drawText(dbText, cx, barTop - 4f * density, labelPaint)
@@ -200,6 +233,11 @@ class SimpleEqBarsView @JvmOverloads constructor(
                 "${FREQUENCIES[i].toInt()} Hz"
             }
             canvas.drawText(freqText, cx, barBottom + labelPaint.textSize + 2f * density, labelPaint)
+            }
+        }
+        if (plainLabels && activeBand in 0 until BAND_COUNT) {
+            val caption = PlainLabels.describe(context, FREQUENCIES[activeBand], gains[activeBand])
+            canvas.drawText(caption, width / 2f, labelTopHeight - 8f * density, captionPaint)
         }
     }
 

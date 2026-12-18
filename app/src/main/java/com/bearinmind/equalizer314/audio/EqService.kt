@@ -171,8 +171,18 @@ class EqService : Service() {
             getSharedPreferences(it, Context.MODE_PRIVATE)
         }
     }
-    private val sessionPrefListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+    private val sessionPrefListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == "volumeBoostPercent") applyVolumeBoost()
         refreshSessionProcessing()
+    }
+
+    /** Volume boost changed: feed the new gain to the global DP's input stage and turn its limiter on/off to match. */
+    private fun applyVolumeBoost() {
+        DynamicsProcessingManager.volumeBoostDb = EqPreferencesManager(this).getVolumeBoostDb()
+        if (dynamicsManager.isActive) {
+            dynamicsManager.applyInputGain()
+            dynamicsManager.pushLimiterUpdate()
+        }
     }
 
     /** Preference writes and UI edits share a coalesced live-update path. */
@@ -576,6 +586,7 @@ class EqService : Service() {
             DynamicsProcessingManager.frameDurationMs = p.getDpFrameMs()
             DynamicsProcessingManager.interleaveEnabled = p.getDpInterleave()
             DynamicsProcessingManager.compatMode = p.getDpCompatMode()
+            DynamicsProcessingManager.volumeBoostDb = p.getVolumeBoostDb()
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             registerReceiver(

@@ -396,6 +396,8 @@ class  MainActivity : AppCompatActivity() {
     private lateinit var graphicController: GraphicEqController
     private lateinit var tableController: TableEqController
     private lateinit var simpleEqController: SimpleEqController
+    /** Trblwave Easy mode UI (switch, toolbar, Quick sounds, Volume boost, Sound check). */
+    private lateinit var easyController: com.bearinmind.equalizer314.ui.EasyModeController
     private lateinit var bandToggleManager: BandToggleManager
     private val visualizerHelper = com.bearinmind.equalizer314.audio.VisualizerHelper()
 
@@ -640,6 +642,7 @@ class  MainActivity : AppCompatActivity() {
     /** Fires when EqService starts DP from a headless context (currently only the QS tile). */
     private val eqStartedReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
+            if (::easyController.isInitialized) pageEq.postDelayed({ easyController.refreshSoundCheck() }, 500L)
             stateManager.isProcessing = true
             animatePowerFab(true)
             com.bearinmind.equalizer314.ui.BottomNavHelper.updatePowerFab(this@MainActivity, true)
@@ -661,6 +664,7 @@ class  MainActivity : AppCompatActivity() {
 
     private val eqStoppedReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
+            if (::easyController.isInitialized) pageEq.post { easyController.refreshSoundCheck() }
             stateManager.isProcessing = false
             stateManager.eqService = null
             if (stateManager.serviceBound) {
@@ -699,6 +703,7 @@ class  MainActivity : AppCompatActivity() {
             syncGraphToDrivingAppPreset()
             updateDevicePresetStatus()
             visualizerHelper.refreshSession(eqGraphView)
+            if (::easyController.isInitialized) easyController.refreshSoundCheck()
         }
     }
 
@@ -952,6 +957,7 @@ class  MainActivity : AppCompatActivity() {
         val launchMode = if (eqPrefs.isSimpleModeActive()) EqUiMode.SIMPLE else savedMode
         switchEqUiMode(launchMode)
         applyEqModeTabs()
+        setupEasyMode()
         pageEq.viewTreeObserver.addOnGlobalLayoutListener { fitToViewport() }
         // Ensure rows are properly ordered after views are laid out
         pageEq.post { reorderToggleRows(animate = false) }
@@ -3566,6 +3572,7 @@ class  MainActivity : AppCompatActivity() {
             (altRouteLeftPx - specWidth - gapPx).coerceAtLeast(0), row2Top)
         reposition(findViewById(R.id.gainHeatToggle), gapPx + (specWidth + gapPx) * 2, row2Top)
 
+        applyEasyViews()
         // Keep the mini L/R badge glued to the alt-route button.
         badgeAnchorAltRouteLeft = altRouteLeftPx
         badgeAnchorSpecWidth = specWidth
@@ -3784,6 +3791,97 @@ class  MainActivity : AppCompatActivity() {
         eqGraphView.invalidate()
         // Simple swaps in its own 10 bands (and has its own undo): the advanced history restarts on the way back.
         if (prevMode == EqUiMode.SIMPLE && mode != EqUiMode.SIMPLE) stateManager.resetUndoHistory()
+        if (::easyController.isInitialized) {
+            easyController.applyVisibility()
+            applyEasyViews()
+        }
+    }
+
+    // ---- Trblwave Easy mode ----
+
+    /** Builds the Easy-mode views into the EQ page and asks Easy/Advanced on first launch. */
+    private fun setupEasyMode() {
+        val column = (pageEq as ScrollView).getChildAt(0) as LinearLayout
+        easyController = com.bearinmind.equalizer314.ui.EasyModeController(this, eqPrefs,
+            object : com.bearinmind.equalizer314.ui.EasyModeController.Host {
+                override fun onEasyModeChanged(easy: Boolean) {
+                    // Rebuilding the activity lets the original code restore (or Easy mode hide) every expert view exactly.
+                    if (easy != easyApplied) recreate()
+                }
+                override fun applyCurve(gains: FloatArray?) = applyEasyCurve(gains)
+                override fun applySliderGains(gains: FloatArray) = simpleEqController.applyGains(gains)
+                override fun isSlidersMode() = stateManager.currentEqUiMode == EqUiMode.SIMPLE
+                override fun undo() { findViewById<View>(R.id.undoButton).performClick() }
+                override fun redo() { findViewById<View>(R.id.redoButton).performClick() }
+                override fun openSavePresets() { findViewById<View>(R.id.savePresetButton).performClick() }
+                override fun isPowerOn() = eqPrefs.getPowerState()
+                override fun eqService() = stateManager.eqService
+            })
+        easyController.bind(column, graphCardView)
+        easyApplied = eqPrefs.isEasyMode()
+        applyEasyViews()
+        easyController.askOnFirstLaunch()
+    }
+
+    /** Easy mode state the views were built for; a change recreates the activity. */
+    private var easyApplied = false
+
+    /** Hides the expert views in Easy mode (Advanced keeps the original layout untouched). */
+    private fun applyEasyViews() {
+        if (!::easyController.isInitialized || !eqPrefs.isEasyMode()) return
+        // Plain names on the mode tabs.
+        // Only when different: this runs from layout callbacks, and setText would request another layout.
+        getString(R.string.mode_curve).let { if (modeGraphicBtn.text.toString() != it) modeGraphicBtn.text = it }
+        getString(R.string.mode_sliders).let { if (modeSimpleBtn.text.toString() != it) modeSimpleBtn.text = it }
+        // Bottom bar: no compressor / limiter tabs.
+        for (id in intArrayOf(R.id.navMbcButton, R.id.navLimiterButton)) {
+            (findViewById<View>(id)?.parent as? View)?.visibility = View.GONE
+        }
+        // Expert overlay buttons on the graph: the labelled Easy toolbar replaces them; the spectrum toggle stays.
+        for (id in intArrayOf(
+            R.id.editButton, R.id.resetButton, R.id.undoButton, R.id.redoButton, R.id.savePresetButton,
+            R.id.bandPointsToggle, R.id.bandPointsOnOffBtn, R.id.bandFillToggle, R.id.gainHeatToggle,
+            R.id.altRouteButton, R.id.altRouteChannelBadge, R.id.settingsGearButton,
+            R.id.channelLButton, R.id.channelRButton, R.id.channelBothButton, R.id.eqPowerToggle,
+        )) findViewById<View>(id)?.visibility = View.GONE
+        // Volume boost replaces the preamp.
+        findViewById<View>(R.id.preampCardBar)?.visibility = View.GONE
+        // Settings page: only the everyday cards.
+        for (id in intArrayOf(R.id.presetsConversionsCard, R.id.audioMiscCard, R.id.uiEqModesCard, R.id.experimentalCard)) {
+            findViewById<View>(id)?.visibility = View.GONE
+        }
+        // The auto-gain card has no id of its own: hide the card around its switch.
+        var p: View? = findViewById(R.id.autoGainSwitch)
+        while (p != null && p !is com.google.android.material.card.MaterialCardView) p = p.parent as? View
+        p?.visibility = View.GONE
+        eqGraphView.plainLabels = true
+    }
+
+    /** Curve mode: [gains] loads one point per Sliders frequency; null sets every existing point back to Normal (0). */
+    private fun applyEasyCurve(gains: FloatArray?) {
+        val eq = stateManager.parametricEq
+        val cse = stateManager.eqPrefs.getChannelSideEqEnabled()
+        if (gains == null) {
+            for (i in 0 until eq.getBandCount()) {
+                val b = eq.getBand(i) ?: continue
+                eq.updateBand(i, b.frequency, 0f, b.filterType, b.q)
+            }
+            stateManager.eqPrefs.saveState(eq)
+            if (cse) stateManager.persistLeftRightIfCse()
+        } else {
+            eq.clearBands()
+            val freqs = SimpleEqController.FREQUENCIES
+            for (i in freqs.indices) {
+                eq.addBand(freqs[i], gains.getOrElse(i) { 0f },
+                    com.bearinmind.equalizer314.dsp.BiquadFilter.FilterType.BELL, SimpleEqController.Q)
+            }
+            stateManager.eqPrefs.saveState(eq)
+            if (!cse) stateManager.eqPrefs.clearLeftRightBands()
+            stateManager.initBandSlots()
+            if (cse) stateManager.persistLeftRightIfCse()
+        }
+        // Redraws every view and pushes the EQ to the engine.
+        refreshEqViews()
     }
 
     private fun reorderToggleRows(animate: Boolean = true) {
@@ -5116,6 +5214,10 @@ class  MainActivity : AppCompatActivity() {
         com.bearinmind.equalizer314.ui.BottomNavHelper.updateStatus(this, eqPrefs)
         updateAutoEqStatus()
         updateTargetStatus()
+        if (::easyController.isInitialized) {
+            easyController.refresh()
+            applyEasyViews()
+        }
     }
 
     override fun onPause() {

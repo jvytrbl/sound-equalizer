@@ -31,6 +31,14 @@ class DynamicsProcessingManager {
         val effectiveFrameMs: Float get() = if (compatMode) COMPAT_FRAME_MS else frameDurationMs
         val effectiveInterleave: Boolean get() = !compatMode && interleaveEnabled
 
+        /** Volume boost ceiling: 100% on the Easy-mode slider. */
+        const val MAX_VOLUME_BOOST_DB = 12f
+        /** Live volume boost (dB) added to the input gain of the global and every per-app DP; the limiter turns on while it's above 0. */
+        @Volatile
+        var volumeBoostDb = 0f
+        /** Limiter must run whenever the boost could push peaks past full scale. */
+        fun limiterNeeded(userEnabled: Boolean): Boolean = userEnabled || volumeBoostDb > 0f
+
         /** Writes MBC bands into any DP — disabled bands get neutral pass-through params (AOSP ignores inUse=false). */
         fun writeMbcBands(
             dp: DynamicsProcessing,
@@ -260,7 +268,7 @@ class DynamicsProcessingManager {
 
     /** Limiter from the live fields, clamped to the slider ranges — the last guard before the engine. */
     private fun buildLimiter() = DynamicsProcessing.Limiter(
-        limiterEnabled, limiterEnabled, 0,
+        limiterNeeded(limiterEnabled), limiterNeeded(limiterEnabled), 0,
         limiterAttackMs.saneOr(1f, 0.01f, 100f), limiterReleaseMs.saneOr(60f, 1f, 500f), limiterRatio.saneOr(10f, 1f, 50f),
         limiterThresholdDb.saneOr(-2f, -30f, 0f), limiterPostGainDb.saneOr(0f, -12f, 12f),
     )
@@ -630,8 +638,9 @@ class DynamicsProcessingManager {
             20f * kotlin.math.log10(ratio)
         } else 0f
         // Clamp to -60..+24 dB before feeding DynamicsProcessing.
-        val left = (leftChannelGainDb.saneOr(0f, -12f, 12f) + leftBalanceDb).coerceIn(-60f, 24f)
-        val right = (rightChannelGainDb.saneOr(0f, -12f, 12f) + rightBalanceDb).coerceIn(-60f, 24f)
+        val boost = volumeBoostDb.saneOr(0f, 0f, MAX_VOLUME_BOOST_DB)
+        val left = (leftChannelGainDb.saneOr(0f, -12f, 12f) + leftBalanceDb + boost).coerceIn(-60f, 24f)
+        val right = (rightChannelGainDb.saneOr(0f, -12f, 12f) + rightBalanceDb + boost).coerceIn(-60f, 24f)
         return Pair(left, right)
     }
 

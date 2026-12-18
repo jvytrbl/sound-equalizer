@@ -390,10 +390,13 @@ class EqPreferencesManager(context: Context) {
 
     // EQ mode tabs (issue #77): which modes show on the main screen and their order.
     fun saveEqModeEnabled(key: String, b: Boolean) { prefs.edit().putBoolean("eqMode_$key", b).apply() }
+    /** Easy mode shows only the Graphic (curve) and Simple (sliders) editors; the saved Advanced choice is kept for later. */
     fun getEqModeEnabled(key: String): Boolean =
-        prefs.getBoolean("eqMode_$key", key == "parametric" || key == "table")
+        if (isEasyMode()) key == "graphic" || key == "simple"
+        else prefs.getBoolean("eqMode_$key", key == "parametric" || key == "table")
     fun saveEqModeOrder(order: List<String>) { prefs.edit().putString("eqModeOrder", order.joinToString(",")).apply() }
     fun getEqModeOrder(): List<String> {
+        if (isEasyMode()) return listOf("graphic", "simple", "parametric", "table")
         val def = listOf("parametric", "table", "graphic", "simple")
         val saved = prefs.getString("eqModeOrder", null)?.split(",")?.filter { it in def } ?: return def
         return saved + def.filter { it !in saved }
@@ -1186,6 +1189,24 @@ class EqPreferencesManager(context: Context) {
     fun setDeviceAutoSwitchEnabled(enabled: Boolean) {
         appBindingsPrefs.edit().putBoolean("device_auto_switch_enabled", enabled).apply()
     }
+
+    // ---- Trblwave: Easy mode and volume boost ----
+
+    /** Easy mode (default on): plain words, Graphic/Simple editors only, expert screens hidden. */
+    fun isEasyMode(): Boolean = prefs.getBoolean("easyMode", true)
+    fun setEasyMode(on: Boolean) { prefs.edit().putBoolean("easyMode", on).apply() }
+
+    /** Whether the first-launch "Easy or Advanced?" question was answered. */
+    fun wasEasyModeAsked(): Boolean = prefs.getBoolean("easyModeAsked", false)
+    fun setEasyModeAsked() { prefs.edit().putBoolean("easyModeAsked", true).apply() }
+
+    /** Volume boost, 0..100 % (100 % = [com.bearinmind.equalizer314.audio.DynamicsProcessingManager.MAX_VOLUME_BOOST_DB]). */
+    fun getVolumeBoostPercent(): Int = prefs.getInt("volumeBoostPercent", 0).coerceIn(0, 100)
+    fun saveVolumeBoostPercent(percent: Int) {
+        prefs.edit().putInt("volumeBoostPercent", percent.coerceIn(0, 100)).apply()
+    }
+    fun getVolumeBoostDb(): Float =
+        com.bearinmind.equalizer314.audio.DynamicsProcessingManager.MAX_VOLUME_BOOST_DB * getVolumeBoostPercent() / 100f
 }
 
 /** NaN / infinite → [default], otherwise clamped to [lo]..[hi]. */

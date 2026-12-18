@@ -70,6 +70,11 @@ class SessionEffectManager(private val context: Context) {
     @Synchronized
     fun getActiveSessions(): List<ActiveSession> = sessionInfo.values.toList()
 
+    /** Packages that really carry a per-app DP right now (tracked-only sessions excluded) — the Sound check's "EQ is reaching" list. */
+    @Synchronized
+    fun getAttachedPackages(): List<String> =
+        sessionInfo.values.filter { sessions.containsKey(it.sessionId) }.map { it.packageName }.distinct()
+
     /** Bound preset of the first playing bound session; null outside Session mode or when none. */
     @Synchronized
     fun getCurrentDrivingPreset(): String? {
@@ -562,8 +567,9 @@ class SessionEffectManager(private val context: Context) {
         interleave: Boolean,
     ) {
         // Stage order matches the global DP: limiter -> MBC -> EQ -> gain.
+        val limiterOn = DynamicsProcessingManager.limiterNeeded(chain.limiterEnabled)
         val limiter = DynamicsProcessing.Limiter(
-            chain.limiterEnabled, chain.limiterEnabled, 0,
+            limiterOn, limiterOn, 0,
             chain.limiterAttack, chain.limiterRelease, chain.limiterRatio,
             chain.limiterThreshold, chain.limiterPostGain,
         )
@@ -590,8 +596,9 @@ class SessionEffectManager(private val context: Context) {
         val balance = eqPrefs.getChannelBalancePercent().coerceIn(-100, 100)
         val leftBalance = if (balance > 0) 20f * kotlin.math.log10(((100 - balance) / 100f).coerceAtLeast(1e-4f)) else 0f
         val rightBalance = if (balance < 0) 20f * kotlin.math.log10(((100 + balance) / 100f).coerceAtLeast(1e-4f)) else 0f
-        dp.setInputGainbyChannel(0, (leftGain + eqPrefs.getLeftChannelGainDb() + leftBalance).coerceIn(-60f, 24f))
-        dp.setInputGainbyChannel(1, (rightGain + eqPrefs.getRightChannelGainDb() + rightBalance).coerceIn(-60f, 24f))
+        val boost = DynamicsProcessingManager.volumeBoostDb.coerceIn(0f, DynamicsProcessingManager.MAX_VOLUME_BOOST_DB)
+        dp.setInputGainbyChannel(0, (leftGain + eqPrefs.getLeftChannelGainDb() + leftBalance + boost).coerceIn(-60f, 24f))
+        dp.setInputGainbyChannel(1, (rightGain + eqPrefs.getRightChannelGainDb() + rightBalance + boost).coerceIn(-60f, 24f))
     }
 
     private fun applySessionEq(
