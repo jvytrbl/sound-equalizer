@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Trblwave mark: five EQ bars with a wave running through them (inside the 66dp safe zone). -->
+<!-- Trblwave mark: five EQ bars (inside the 66dp safe zone). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp" android:height="108dp"
@@ -15,7 +15,4 @@
                 android:startColor="#FFC9CBD1" android:endColor="#FF6E7078" />
         </aapt:attr>
     </path>
-    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="3.8" android:strokeLineCap="round"
-        android:fillColor="#00000000"
-        android:pathData="M26,60 C36,38 46,38 54,54 S72,72 82,48" />
 </vector>
