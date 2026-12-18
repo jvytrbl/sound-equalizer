@@ -7,148 +7,133 @@ import android.graphics.RectF
 import android.graphics.Typeface
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import kotlin.math.abs
 
 /**
- * Easy mode's 10 sliders, grouped into Bass (4), Mids (3) and Treble (3) panels.
- * Each slider fills from the middle line (Normal) up or down; the band names sit under
- * the sliders on two staggered rows so every word stays whole. Drag a slider to change
- * it; [onSelect] fires on touch, [onChange] while dragging, [onDragEnd] on release.
+ * Easy mode's sliders, one group at a time: Bass (4 sliders), Mids (3) or Treble (3), each a
+ * quarter to a third of the width, so a fingertip only ever lands on one. Each slider fills
+ * from the middle line (Normal) up or down and shows its plain name and level word below.
+ *
+ * Touch: the column under the finger is the slider; it moves only after a clearly vertical
+ * drag, relative to where the drag began (never jumping to the finger), and stays on that
+ * slider until the finger lifts. [onDragStart], [onChange] and [onDragEnd] report the drag.
  */
 class EasyBandsView(context: Context) : View(context) {
 
+    /** All 10 slider gains (dB); only [group]'s are drawn. */
     var gains = FloatArray(10)
         set(value) { field = value.copyOf(); invalidate() }
-    var selected = 2
-        set(value) { field = value; invalidate() }
 
-    var onSelect: ((Int) -> Unit)? = null
+    /** 0 = Bass, 1 = Mids, 2 = Treble. */
+    var group = 0
+        set(value) { field = value.coerceIn(0, 2); invalidate(); updateDescription() }
+
+    var onDragStart: (() -> Unit)? = null
     var onChange: ((Int, Float) -> Unit)? = null
     var onDragEnd: (() -> Unit)? = null
 
-    private val groups = listOf(Triple("BASS", 0, 4), Triple("MIDS", 4, 7), Triple("TREBLE", 7, 10))
-    private val names = PlainLabels.FREQUENCIES.map { PlainLabels.bandName(context, it) }
+    companion object {
+        val GROUPS = arrayOf(0 until 4, 4 until 7, 7 until 10)
+    }
 
+    private val names = PlainLabels.FREQUENCIES.map { PlainLabels.bandName(context, it) }
     private val d = resources.displayMetrics.density
     private val sp = resources.displayMetrics.scaledDensity
-    private val groupGap = 6 * d
-    private val pad = 3 * d
-    private val headerH = 22 * d
-    private val marksH = 18 * d
-    private val labelsH = 38 * d
-    private val trackW = 22 * d
+    private val trackW = 44 * d
+    private val labelsH = 52 * d
 
-    private val panel = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val panelStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = d; color = 0x14FFFFFF }
-    private val track = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val trackStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = d }
-    private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val track = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x10FFFFFF }
+    private val trackStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = d; color = 0x1FFFFFFF }
+    private val trackActive = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 2 * d; color = 0x99FFFFFF.toInt() }
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x8CFFFFFF.toInt() }
+    private val mid = Paint().apply { color = 0x2EFFFFFF; strokeWidth = d }
     private val knob = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFF4F4F4.toInt() }
-    // Dark outline instead of a shadow layer: shadows forced slow software drawing on every frame of a drag.
     private val knobEdge = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 2 * d; color = 0x99000000.toInt() }
-    private val mid = Paint().apply { color = 0x29FFFFFF; strokeWidth = d }
-    private val header = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        textSize = 12 * sp; textAlign = Paint.Align.CENTER; typeface = Typeface.DEFAULT_BOLD; letterSpacing = 0.08f
+    private val name = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textSize = 15 * sp; textAlign = Paint.Align.CENTER; color = 0xFFF2F2F2.toInt(); typeface = Typeface.DEFAULT_BOLD
     }
-    private val marks = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 12 * sp; textAlign = Paint.Align.CENTER; color = 0xFFCFCFCF.toInt() }
-    private val label = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 12 * sp; textAlign = Paint.Align.CENTER }
+    private val level = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 13 * sp; textAlign = Paint.Align.CENTER; color = 0xFFC8C8C8.toInt() }
     private val r = RectF()
 
     init {
         isClickable = true
-        contentDescription = context.getString(com.bearinmind.equalizer314.R.string.easy_sliders_desc)
+        updateDescription()
     }
 
-    private fun colW(): Float = (width - 2 * groupGap - 6 * pad) / 10f
-    private fun centerX(i: Int): Float {
-        val g = groups.indexOfFirst { i in it.second until it.third }
-        return g * groupGap + (2 * g + 1) * pad + (i + 0.5f) * colW()
-    }
-    private fun trackTop() = headerH + marksH
-    private fun trackBottom() = height - labelsH - 4 * d
-    private fun yOf(gain: Float): Float {
+    private fun bands() = GROUPS[group]
+    private fun colW() = width / bands().count().toFloat()
+    private fun centerX(k: Int) = (k + 0.5f) * colW()
+    private fun trackTop() = 6 * d
+    private fun trackBottom() = height - labelsH
+    private fun yOf(g: Float): Float {
         val t = trackTop(); val b = trackBottom()
-        return b - (gain + 12f) / 24f * (b - t)
+        return b - (g + 12f) / 24f * (b - t)
+    }
+
+    private fun updateDescription() {
+        contentDescription = bands().joinToString(", ") { "${names[it]} ${PlainLabels.level(context, gains[it])}" }
     }
 
     override fun onDraw(canvas: Canvas) {
-        val cw = colW()
-        // Group panels + headers
-        groups.forEachIndexed { g, (title, a, b) ->
-            val left = g * groupGap + 2 * g * pad + a * cw
-            val right = left + (b - a) * cw + 2 * pad
-            r.set(left, 0f, right, height.toFloat() - 2 * d)
-            panel.color = if (g == 1) 0x08FFFFFF else 0x10FFFFFF
-            canvas.drawRoundRect(r, 18 * d, 18 * d, panel)
-            canvas.drawRoundRect(r, 18 * d, 18 * d, panelStroke)
-            header.color = if (g == 1) 0xFFB8B8B8.toInt() else 0xFFE6E6E6.toInt()
-            canvas.drawText(title, (left + right) / 2f, 16 * d, header)
-        }
-        val top = trackTop(); val bottom = trackBottom(); val zeroY = yOf(0f)
-        for (i in 0 until 10) {
-            val cx = centerX(i); val on = i == selected; val g = gains.getOrElse(i) { 0f }
-            canvas.drawText(PlainLabels.marks(g), cx, headerH + 13 * d, marks)
-            track.color = if (on) 0x1FFFFFFF else 0x0DFFFFFF
-            trackStroke.color = if (on) 0x59FFFFFF else 0x14FFFFFF
-            r.set(cx - trackW / 2, top, cx + trackW / 2, bottom)
+        val zero = yOf(0f)
+        bands().forEachIndexed { k, i ->
+            val cx = centerX(k); val g = gains[i]; val active = i == dragging && moving
+            r.set(cx - trackW / 2, trackTop(), cx + trackW / 2, trackBottom())
             canvas.drawRoundRect(r, trackW / 2, trackW / 2, track)
-            canvas.drawRoundRect(r, trackW / 2, trackW / 2, trackStroke)
-            canvas.drawLine(cx - trackW / 2 - 3 * d, zeroY, cx + trackW / 2 + 3 * d, zeroY, mid)
+            canvas.drawRoundRect(r, trackW / 2, trackW / 2, if (active) trackActive else trackStroke)
+            canvas.drawLine(cx - trackW / 2 - 6 * d, zero, cx + trackW / 2 + 6 * d, zero, mid)
             val y = yOf(g)
             if (abs(g) > 0.01f) {
-                fill.color = if (on) 0xBFFFFFFF.toInt() else 0x61FFFFFF
-                r.set(cx - trackW / 2, minOf(y, zeroY), cx + trackW / 2, maxOf(y, zeroY))
+                r.set(cx - trackW / 2, minOf(y, zero), cx + trackW / 2, maxOf(y, zero))
                 canvas.drawRoundRect(r, trackW / 2, trackW / 2, fill)
             }
-            r.set(cx - 14 * d, y - 4 * d, cx + 14 * d, y + 4 * d)
-            canvas.drawRoundRect(r, 4 * d, 4 * d, knobEdge)
-            canvas.drawRoundRect(r, 4 * d, 4 * d, knob)
-            label.color = if (on) 0xFFFFFFFF.toInt() else 0xFFB4B4B4.toInt()
-            label.typeface = if (on) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
-            val ly = bottom + 18 * d + if (i % 2 == 1) 17 * d else 0f
-            canvas.drawText(names[i], cx, ly, label)
+            r.set(cx - 28 * d, y - 6 * d, cx + 28 * d, y + 6 * d)
+            canvas.drawRoundRect(r, 6 * d, 6 * d, knobEdge)
+            canvas.drawRoundRect(r, 6 * d, 6 * d, knob)
+            canvas.drawText(names[i], cx, trackBottom() + 22 * d, name)
+            canvas.drawText(PlainLabels.level(context, g), cx, trackBottom() + 42 * d, level)
         }
     }
 
-    // Touch: a touch only selects a band; the value moves after a deliberate vertical drag, relative to
-    // where the drag started (no jump to the finger), and stays on that band until the finger lifts.
     private var dragging = -1
     private var moving = false
     private var downX = 0f
     private var downY = 0f
     private var startGain = 0f
-    private val slop = android.view.ViewConfiguration.get(context).scaledTouchSlop.toFloat()
-
-    /** Nearest band, but the selected one wins within ¾ of a column, so it is easy to stay on. */
-    private fun bandAt(x: Float): Int {
-        if (abs(centerX(selected) - x) < colW() * 0.75f) return selected
-        return (0 until 10).minByOrNull { abs(centerX(it) - x) } ?: 0
-    }
+    private val slop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 parent?.requestDisallowInterceptTouchEvent(true)
-                dragging = bandAt(e.x)
+                val k = (e.x / colW()).toInt().coerceIn(0, bands().count() - 1)
+                dragging = bands().first + k
                 moving = false
                 downX = e.x; downY = e.y
                 startGain = gains[dragging]
-                selected = dragging
-                onSelect?.invoke(dragging)
             }
             MotionEvent.ACTION_MOVE -> if (dragging >= 0) {
-                val dy = e.y - downY
                 if (!moving) {
-                    // Start only on a clearly vertical drag; a sideways drift hands the touch back to the page.
-                    if (abs(dy) > slop && abs(dy) > abs(e.x - downX)) { moving = true; downY = e.y }
-                    else if (abs(e.x - downX) > slop * 2) { parent?.requestDisallowInterceptTouchEvent(false); dragging = -1 }
-                } else update(e.y)
+                    val dy = abs(e.y - downY); val dx = abs(e.x - downX)
+                    if (dy > slop && dy > dx) { moving = true; downY = e.y; onDragStart?.invoke(); invalidate() }
+                    else if (dx > slop * 2) { parent?.requestDisallowInterceptTouchEvent(false); dragging = -1 }
+                } else {
+                    val g = Math.round((startGain + (downY - e.y) / (trackBottom() - trackTop()) * 24f).coerceIn(-12f, 12f)).toFloat()
+                    if (g != gains[dragging]) {
+                        gains[dragging] = g
+                        updateDescription()
+                        invalidate()
+                        onChange?.invoke(dragging, g)
+                    }
+                }
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                if (dragging >= 0 && moving) onDragEnd?.invoke()
-                dragging = -1
-                moving = false
+                val was = dragging >= 0 && moving
+                dragging = -1; moving = false
                 parent?.requestDisallowInterceptTouchEvent(false)
+                invalidate()
+                if (was) onDragEnd?.invoke()
                 if (e.actionMasked == MotionEvent.ACTION_UP) performClick()
             }
         }
@@ -156,15 +141,4 @@ class EasyBandsView(context: Context) : View(context) {
     }
 
     override fun performClick(): Boolean = super.performClick()
-
-    private fun update(y: Float) {
-        val t = trackTop(); val b = trackBottom()
-        // Relative: the full track height is the full −12…+12 range.
-        val g = Math.round((startGain + (downY - y) / (b - t) * 24f).coerceIn(-12f, 12f)).toFloat()
-        if (g != gains[dragging]) {
-            gains[dragging] = g
-            invalidate()
-            onChange?.invoke(dragging, g)
-        }
-    }
 }

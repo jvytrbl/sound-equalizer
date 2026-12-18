@@ -83,9 +83,7 @@ class EasyActivity : AppCompatActivity() {
     private lateinit var model: EasyModel
     private var service: EqService? = null
     private var tab = Tab.SOUND
-    private var sel = 2
     private var undoSnap: EasyModel? = null
-    private var pendingSnap: EasyModel? = null
     private var welcomeChoiceEasy = true
     private var started = false
 
@@ -101,8 +99,8 @@ class EasyActivity : AppCompatActivity() {
     // Sound tab parts updated live while dragging
     private var curveView: EasyCurveView? = null
     private var bandsView: EasyBandsView? = null
-    private var captionName: TextView? = null
-    private var captionLevel: TextView? = null
+    /** Slider group on screen: 0 Bass, 1 Mids, 2 Treble. */
+    private var group = 0
     private var soundCheckBox: LinearLayout? = null
 
     private val handler = Handler(Looper.getMainLooper())
@@ -358,7 +356,7 @@ class EasyActivity : AppCompatActivity() {
         powerBtn.visibility = if (tab == Tab.SOUND) View.VISIBLE else View.GONE
         updatePower()
         body.removeAllViews()
-        curveView = null; bandsView = null; captionName = null; captionLevel = null; soundCheckBox = null
+        curveView = null; bandsView = null; soundCheckBox = null
         when (tab) {
             Tab.SOUND -> buildSound()
             Tab.DEVICES -> buildDevices()
@@ -439,31 +437,36 @@ class EasyActivity : AppCompatActivity() {
         }
         curveView = EasyCurveView(this).also { it.gains = model.activeGains; eq.addView(it, LinearLayout.LayoutParams(-1, dp(92))) }
 
-        val caption = row(gap = 8).apply { setPadding(dp(4), dp(10), dp(4), dp(10)) }
-        caption.addView(squareButton("−", getString(R.string.easy_less)) { step(-1) })
-        val capText = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
-        captionName = text("", 22f, cText, bold = true).apply { gravity = Gravity.CENTER }
-        captionLevel = text("", 15f, 0xFFC8C8C8.toInt()).apply { gravity = Gravity.CENTER }
-        capText.addView(captionName); capText.addView(captionLevel)
-        caption.addView(capText, LinearLayout.LayoutParams(0, -2, 1f))
-        caption.addView(squareButton("+", getString(R.string.easy_more)) { step(1) })
-        eq.addView(caption)
+        // Bass / Mids / Treble: one group of wide sliders at a time, so a fingertip only lands on one.
+        val tabs = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            background = round(18, 0x4D000000, 0)
+            setPadding(dp(4), dp(4), dp(4), dp(4))
+        }
+        listOf(R.string.group_bass, R.string.group_mids, R.string.group_treble).forEachIndexed { gi, label ->
+            val on = gi == group
+            tabs.addView(text(getString(label), 15f, if (on) cBg else 0xFFD8D8D8.toInt(), bold = true).apply {
+                gravity = Gravity.CENTER
+                background = if (on) round(14, cLight, 0) else null
+                setOnClickListener { if (group != gi) { group = gi; render() } }
+                asButton(this)
+                ViewCompat.setStateDescription(this, getString(if (on) R.string.on else R.string.off_2))
+            }, LinearLayout.LayoutParams(0, dp(48), 1f))
+        }
+        eq.addView(tabs, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12); bottomMargin = dp(12) })
 
         bandsView = EasyBandsView(this).also { v ->
-            v.gains = model.activeGains; v.selected = sel
-            v.onSelect = { i -> sel = i; pendingSnap = model.snapshot(); updateCaption() }
+            v.gains = model.activeGains; v.group = group
+            v.onDragStart = { undoSnap = model.snapshot() }
             v.onChange = { i, g ->
-                pendingSnap?.let { undoSnap = it; pendingSnap = null }
                 model.editDraft { it[i] = g }
                 curveView?.gains = model.activeGains
-                updateCaption()
                 queueApply()
             }
             // Rebuild after the slider has finished its own touch handling.
             v.onDragEnd = { commit(); handler.post { render() } }
-            eq.addView(v, LinearLayout.LayoutParams(-1, dp(300)))
+            eq.addView(v, LinearLayout.LayoutParams(-1, dp(360)))
         }
-        updateCaption()
 
         val actions = row(gap = 10).apply { setPadding(0, dp(12), 0, 0) }
         // Saved: Reset · Undo · Save as preset.  Draft: Discard · Undo · Save (update or save as new).
@@ -474,41 +477,10 @@ class EasyActivity : AppCompatActivity() {
         eq.addView(actions)
         body.addView(eq)
 
-        // Sounds row
-        body.addView(text(getString(R.string.easy_sounds), 17f, cText, bold = true).apply { setPadding(dp(4), dp(18), dp(4), dp(2)) })
-        body.addView(text(getString(R.string.easy_sounds_hint), 13f, cMuted).apply { setPadding(dp(4), 0, dp(4), dp(10)) })
-        val chips = row(gap = 8)
-        for (p in model.customPresets + model.builtInPresets) {
-            val on = p.id == preset.id
-            val chip = row(gap = 8).apply {
-                background = round(16, if (on) cLight else cGlass, if (on) cLight else cGlassStroke)
-                setPadding(dp(16), 0, dp(16), 0)
-                if (!p.builtIn) addView(EasyIconView(this@EasyActivity, EasyIconView.STAR, 14).apply { color = if (on) cBg else cText })
-                addView(text(pname(p), 15f, if (on) cBg else cText, bold = true))
-                setOnClickListener { trySound(p) }
-                asButton(this)
-                if (on) ViewCompat.setStateDescription(this, getString(R.string.on))
-            }
-            chips.addView(chip, LinearLayout.LayoutParams(-2, dp(48)))
-        }
-        body.addView(HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(chips) })
-
         // Volume boost
         body.addView(boostCard(dev?.name ?: getString(R.string.easy_this_device)).apply {
             (layoutParams as? LinearLayout.LayoutParams)?.topMargin = dp(16)
         })
-    }
-
-    private fun updateCaption() {
-        val g = model.activeGains.getOrElse(sel) { 0f }
-        captionName?.text = PlainLabels.bandName(this, PlainLabels.FREQUENCIES[sel])
-        captionLevel?.text = PlainLabels.level(this, g)
-    }
-
-    private fun step(delta: Int) {
-        undoSnap = model.snapshot()
-        model.editDraft { it[sel] = it[sel] + delta }
-        commit(); render()
     }
 
     private fun reset() {
@@ -561,22 +533,6 @@ class EasyActivity : AppCompatActivity() {
             .setNeutralButton(R.string.easy_keep_editing) { _, _ -> render() }
             .setOnCancelListener { render() }
             .show()
-    }
-
-    /** Switch to [p] without changing any preset; offer the way back to your own sound. */
-    private fun trySound(p: EasyModel.Preset) {
-        if (p.id == model.activePreset.id) return
-        leaveDraft { doTrySound(p) }
-    }
-
-    private fun doTrySound(p: EasyModel.Preset) {
-        val prev = model.activePreset
-        if (p.id == prev.id) return
-        model.selectPreset(p.id)
-        commit(); render()
-        val msg = if (p.builtIn) getString(R.string.easy_trying, pname(p)) else pname(p)
-        if (!prev.builtIn) snack(msg, getString(R.string.easy_back_to, pname(prev))) { model.selectPreset(prev.id); commit(); render() }
-        else snack(msg, null, null)
     }
 
     private fun boostCard(deviceName: String): LinearLayout {
@@ -1047,14 +1003,6 @@ class EasyActivity : AppCompatActivity() {
         asButton(this)
     }
 
-    private fun squareButton(label: String, desc: String, onClick: () -> Unit) = text(label, 24f, cText).apply {
-        gravity = Gravity.CENTER
-        background = round(16, 0x0FFFFFFF, 0x29FFFFFF)
-        contentDescription = desc
-        layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
-        setOnClickListener { onClick() }
-        asButton(this)
-    }
 
     private fun iconBox(path: String) = FrameLayout(this).apply {
         background = round(16, 0x1AFFFFFF, 0)
