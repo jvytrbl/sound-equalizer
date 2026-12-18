@@ -1,4 +1,6 @@
-Fixed content persistence when switching Simple EQ mode on / off.
-
-- Main EQ graph no longer shows a ghost outline of the previous Simple EQ response after toggling Simple EQ off.
-- Undo / Redo buttons now appear in their correct positions around the Edit button after returning from Simple EQ.
+Added a new Easy mode design: Sound, Devices, Presets and Settings tabs with a dark glass look
+Added sliders grouped into Bass, Mids and Treble, with plain names and big − / + buttons
+Added a sound and volume boost for each device, switched automatically when it connects
+Added presets that can be shared by several devices; trying a built-in sound never overwrites yours
+Added Save as preset with your own name
+Added a new app icon
