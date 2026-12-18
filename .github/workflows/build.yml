@@ -29,6 +29,8 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+          # Keep downloaded libraries between runs: Maven Central rate-limits GitHub's shared runners (HTTP 429).
+          cache: gradle
 
       - name: Install the Android NDK and CMake
         run: (yes 2>/dev/null || true) | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$NDK_VERSION" "cmake;$CMAKE_VERSION" >/dev/null

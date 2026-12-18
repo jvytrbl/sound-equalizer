@@ -250,6 +250,8 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+          # Keep downloaded libraries between runs: Maven Central rate-limits GitHub's shared runners (HTTP 429).
+          cache: gradle
 
       - name: Install the Android NDK and CMake
         # yes dies of a broken pipe once sdkmanager is done, which pipefail would count as a failure
