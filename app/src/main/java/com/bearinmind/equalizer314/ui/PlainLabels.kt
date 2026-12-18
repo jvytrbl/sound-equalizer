@@ -11,6 +11,9 @@ import kotlin.math.abs
  */
 object PlainLabels {
 
+    /** The 10 slider frequencies (Hz) shared by Simple mode and Easy mode. */
+    val FREQUENCIES = floatArrayOf(31f, 63f, 125f, 250f, 500f, 1000f, 2000f, 4000f, 8000f, 16000f)
+
     /** Upper edge (Hz, exclusive) of each named region, matched to [NAMES] by index. */
     private val EDGES = floatArrayOf(45f, 90f, 180f, 350f, 700f, 1400f, 2800f, 5600f, 11000f)
     private val NAMES = intArrayOf(

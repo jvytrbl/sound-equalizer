@@ -818,8 +818,19 @@ class  MainActivity : AppCompatActivity() {
         devicePresetStatusText.visibility = View.VISIBLE
     }
 
+    /** True when this launch only hands off to Easy mode: nothing else here is set up, so every lifecycle hook skips. */
+    private var handingOff = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        EqPreferencesManager(this).let { p ->
+            if (p.isEasyMode() || !p.wasEasyModeAsked()) {
+                handingOff = true
+                startActivity(Intent(this, EasyActivity::class.java))
+                finish()
+                return
+            }
+        }
         WindowCompat.setDecorFitsSystemWindows(window, false)
         setContentView(R.layout.activity_main)
 
@@ -4977,6 +4988,7 @@ class  MainActivity : AppCompatActivity() {
 
     override fun onStart() {
         super.onStart()
+        if (handingOff) return
         if (!stateManager.serviceBound) {
             val intent = Intent(this, EqService::class.java)
             bindService(intent, stateManager.serviceConnection, 0)
@@ -5144,6 +5156,7 @@ class  MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (handingOff) return
         isOnScreen = true
         updateDevicePresetStatus()
         // "Add more EQ bands" cap lowered while away: drop bands beyond it, then refresh toggles + graph (issue #31).
@@ -5222,6 +5235,7 @@ class  MainActivity : AppCompatActivity() {
 
     override fun onPause() {
         super.onPause()
+        if (handingOff) return
         isOnScreen = false
         // Release visualizer so other activities can use session 0
         visualizerHelper.stop()
@@ -5237,6 +5251,7 @@ class  MainActivity : AppCompatActivity() {
 
     override fun onStop() {
         super.onStop()
+        if (handingOff) return
         // onStop runs more reliably than onPause on abrupt teardown — persist here too.
         if (!discardStateOnTeardown) {
             if (stateManager.currentEqUiMode == EqUiMode.SIMPLE) {
@@ -5251,6 +5266,7 @@ class  MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        if (handingOff) { super.onDestroy(); return }
         visualizerHelper.stop()
         try { unregisterReceiver(eqStoppedReceiver) } catch (_: Exception) {}
         try { unregisterReceiver(eqStartedReceiver) } catch (_: Exception) {}
@@ -5290,6 +5306,7 @@ class  MainActivity : AppCompatActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
+        if (handingOff) return
         // On focus the graph has its final width — re-assert header-button positions.
         if (hasFocus && ::eqGraphView.isInitialized && ::stateManager.isInitialized &&
             stateManager.currentEqUiMode != EqUiMode.SIMPLE) {
@@ -5309,6 +5326,7 @@ class  MainActivity : AppCompatActivity() {
     override fun onNewIntent(intent: Intent?) {
         super.onNewIntent(intent)
         setIntent(intent)
+        if (handingOff) return
         if (stateManager.serviceBound && stateManager.eqService != null) {
             stateManager.isProcessing = stateManager.eqService!!.isProcessingActive
         } else {
