@@ -32,6 +32,10 @@ class SessionEffectManager(private val context: Context) {
     private val sessions = mutableMapOf<Int, DynamicsProcessing>()
     private data class Layout(val bands: Int, val mbcBands: Int, val interleave: Boolean, val frameMs: Float)
     private val layouts = mutableMapOf<Int, Layout>()
+    /** What each session's DP was last configured with; an identical refresh writes nothing (each write can glitch audio). */
+    private val appliedSig = mutableMapOf<Int, String>()
+    /** Snapshots in a row a DETECTED pair has been missing; it is detached only after [DETACH_AFTER_MISSES]. */
+    private val missing = mutableMapOf<Pair<String, Int>, Int>()
     // Insert reverb via the low-level AudioEffect ctor (the SDK ctor gives the silent auxiliary variant).
     private val reverbs = mutableMapOf<Int, AudioEffect>()
 
@@ -187,19 +191,19 @@ class SessionEffectManager(private val context: Context) {
             val disabledOutput = eqPrefs.getDeviceAutoSwitchEnabled() && key != null &&
                 eqPrefs.getDeviceBinding(key)?.presetName == EqPreferencesManager.DEVICE_PRESET_DISABLED
             if (disabledOutput || eqPrefs.getAppliedAppPreset() == EqPreferencesManager.DEVICE_PRESET_DISABLED) {
-                sessions.remove(sessionId)?.let { try { it.release() } catch (_: Throwable) {} }
+                sessions.remove(sessionId)?.let { try { it.release() } catch (_: Throwable) {} }; appliedSig.remove(sessionId)
                 layouts.remove(sessionId)
                 return
             }
         }
         if (!emulateGlobal && binding == null) {
-            sessions.remove(sessionId)?.let { try { it.release() } catch (_: Throwable) {} }
+            sessions.remove(sessionId)?.let { try { it.release() } catch (_: Throwable) {} }; appliedSig.remove(sessionId)
             layouts.remove(sessionId)
             Log.d(TAG, "No binding for $packageName — tracking only (session=$sessionId source=$source)")
             return
         }
         if (!emulateGlobal && binding?.presetName == EqPreferencesManager.DEVICE_PRESET_DISABLED) {
-            sessions.remove(sessionId)?.let { try { it.release() } catch (_: Throwable) {} }
+            sessions.remove(sessionId)?.let { try { it.release() } catch (_: Throwable) {} }; appliedSig.remove(sessionId)
             Log.d(TAG, "EQ disabled for $packageName — no DP on session $sessionId")
             return
         }
@@ -221,14 +225,19 @@ class SessionEffectManager(private val context: Context) {
                 layout.mbcBands == mbcBands && layout.frameMs == DynamicsProcessingManager.effectiveFrameMs &&
                 layout.interleave == DynamicsProcessingManager.effectiveInterleave &&
                 layout.bands == ParametricToDpConverter.numBands && current.hasControl()) {
-                configureSessionDp(current, loaded, chain, layout.interleave)
-                current.enabled = true
+                val sig = signature(loaded)
+                if (appliedSig[sessionId] != sig) {
+                    configureSessionDp(current, loaded, chain, layout.interleave)
+                    appliedSig[sessionId] = sig
+                }
+                if (!current.enabled) current.enabled = true
                 return
             }
-            sessions.remove(sessionId)?.let { try { it.release() } catch (_: Throwable) {} }
+            sessions.remove(sessionId)?.let { try { it.release() } catch (_: Throwable) {} }; appliedSig.remove(sessionId)
             layouts.remove(sessionId)
             val dp = createSessionDp(sessionId, loaded)
             sessions[sessionId] = dp
+            appliedSig[sessionId] = signature(loaded)
             Log.d(TAG, "Attached DP session=$sessionId pkg=$packageName live=$useLive preamp=${loaded.preampDb}dB source=$source")
             notifySessionsChanged()
         } catch (t: Throwable) {
@@ -254,17 +263,26 @@ class SessionEffectManager(private val context: Context) {
         val removed = detectedKeys - newPairs
 
         for ((pkg, sid) in added) {
+            missing.remove(pkg to sid)
             attach(sid, pkg, AttachSource.DETECTED)
         }
-        for ((_, sid) in removed) {
+        newPairs.forEach { missing.remove(it) }
+        // A stream can drop out of one dump while it keeps playing; detaching then re-attaching cut the sound.
+        // Keep a missing pair for a few snapshots before letting go.
+        val stillKept = mutableSetOf<Pair<String, Int>>()
+        for (pair in removed) {
+            val n = (missing[pair] ?: 0) + 1
+            if (n < DETACH_AFTER_MISSES) { missing[pair] = n; stillKept.add(pair); continue }
+            missing.remove(pair)
             // Detach only if still DETECTED — BROADCAST's CLOSE owns teardown otherwise.
-            if (sessionInfo[sid]?.source == AttachSource.DETECTED) {
-                detach(sid)
+            if (sessionInfo[pair.second]?.source == AttachSource.DETECTED) {
+                detach(pair.second)
             }
         }
 
         detectedKeys.clear()
         detectedKeys.addAll(newPairs)
+        detectedKeys.addAll(stillKept)
 
         // Reconcile isPlaying for every row; notify once if anything changed.
         var changed = false
@@ -284,7 +302,7 @@ class SessionEffectManager(private val context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return
         if (!armed) {
             for ((_, dp) in sessions) { try { dp.release() } catch (_: Throwable) {} }
-            sessions.clear()
+            sessions.clear(); appliedSig.clear()
             layouts.clear()
             for ((_, r) in reverbs) { try { r.release() } catch (_: Throwable) {} }
             reverbs.clear()
@@ -305,7 +323,7 @@ class SessionEffectManager(private val context: Context) {
             for ((_, dp) in sessions) {
                 try { dp.release() } catch (_: Throwable) {}
             }
-            sessions.clear()
+            sessions.clear(); appliedSig.clear()
             layouts.clear()
             notifySessionsChanged()
             return
@@ -506,7 +524,7 @@ class SessionEffectManager(private val context: Context) {
         for ((_, dp) in sessions) {
             try { dp.release() } catch (_: Throwable) {}
         }
-        sessions.clear()
+        sessions.clear(); appliedSig.clear()
         for ((_, r) in reverbs) {
             try { r.release() } catch (_: Throwable) {}
         }
@@ -515,6 +533,18 @@ class SessionEffectManager(private val context: Context) {
         sessionInfo.clear()
         detectedKeys.clear()
         if (hadInfo) notifySessionsChanged()
+    }
+
+    /** Everything [configureSessionDp] writes, as one string: equal strings mean nothing to rewrite. */
+    private fun signature(loaded: LoadedPreset): String {
+        fun bands(eq: ParametricEqualizer) = eq.getAllBands().joinToString(";") {
+            "${it.frequency},${it.gain},${it.q},${it.filterType},${it.enabled}"
+        }
+        return listOf(
+            bands(loaded.leftEq), bands(loaded.rightEq), loaded.preampDb, loaded.json.toString(), loaded.live,
+            eqPrefs.getEqEnabled(), eqPrefs.getChannelBalancePercent(), eqPrefs.getLeftChannelGainDb(),
+            eqPrefs.getRightChannelGainDb(), DynamicsProcessingManager.volumeBoostDb, DynamicsProcessingManager.forceLimiter,
+        ).joinToString("|")
     }
 
     /** Full-chain per-app DP from the preset's chain (global prefs as fallback) — same engine settings as session 0. */
@@ -789,6 +819,8 @@ class SessionEffectManager(private val context: Context) {
             "com.bearinmind.equalizer314.SESSIONS_CHANGED"
         /** Pipeline EffectId.name for the reverb card — keep in sync with AudioEffectsPipelineActivity. */
         const val EFFECT_REVERB_NAME = "ENVIRONMENTAL_REVERB"
+        /** Heartbeats (3 s apart) a detected stream may be missing before its EQ is taken off. */
+        private const val DETACH_AFTER_MISSES = 3
         /** Sentinel written then read back to see whether the engine stores the reflections params. */
         private const val PROBE_DELAY_MS = 25
         /** AOSP's ReverbConvertLevel table: combined millibels → 0..100 wet mix. */

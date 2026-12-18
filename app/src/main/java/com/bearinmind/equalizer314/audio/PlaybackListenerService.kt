@@ -50,8 +50,9 @@ class PlaybackListenerService : NotificationListenerService() {
         override fun run() {
             scheduleSnapshot("heartbeat")
             val p = com.bearinmind.equalizer314.state.EqPreferencesManager(this@PlaybackListenerService)
-            detectorHandler?.postDelayed(this,
-                if (p.getOutputSessionCompatibility() && p.getPowerState()) 500L else HEARTBEAT_MS)
+            // Trblwave: never faster than HEARTBEAT_MS. Each snapshot dumps audioserver's state, and doing that
+            // every 0.5 s while music plays made the audio itself stutter; start/stop callbacks still react at once.
+            detectorHandler?.postDelayed(this, HEARTBEAT_MS)
         }
     }
 
@@ -192,7 +193,7 @@ class PlaybackListenerService : NotificationListenerService() {
         handler.removeCallbacks(snapshotRunnable)
         val compatibility = com.bearinmind.equalizer314.state.EqPreferencesManager(this)
             .getOutputSessionCompatibility()
-        handler.postDelayed(snapshotRunnable, if (compatibility) 0L else DEBOUNCE_MS)
+        handler.postDelayed(snapshotRunnable, if (compatibility) COMPAT_DEBOUNCE_MS else DEBOUNCE_MS)
     }
 
     private fun runSnapshot() {
@@ -271,5 +272,7 @@ class PlaybackListenerService : NotificationListenerService() {
         private const val TAG = "PlaybackListenerSvc"
         private const val DEBOUNCE_MS = 100L
         private const val HEARTBEAT_MS = 3000L
+        /** Compatibility mode still reacts quickly, but bursts of callbacks become one dump. */
+        private const val COMPAT_DEBOUNCE_MS = 150L
     }
 }
