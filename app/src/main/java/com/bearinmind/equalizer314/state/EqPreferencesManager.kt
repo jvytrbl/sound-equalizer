@@ -692,11 +692,13 @@ class EqPreferencesManager(context: Context) {
     /** Simple is the live mode only while its tab is enabled too (MainActivity's launch test). */
     fun isSimpleModeActive(): Boolean = getSimpleEqEnabled() && getEqModeEnabled("simple")
 
-    fun saveSimpleEqGains(gains: FloatArray) {
+    fun saveSimpleEqGains(gains: FloatArray, sync: Boolean = true) {
         val arr = JSONArray()
         for (g in gains) arr.put(g.toDouble())
         // Synchronous .commit(): a write lost to abrupt process death was the visible drift bug.
-        prefs.edit().putString("simpleEqGains", arr.toString()).commit()
+        // [sync] false (mid-drag in Easy mode): the final value is committed when the finger lifts.
+        val e = prefs.edit().putString("simpleEqGains", arr.toString())
+        if (sync) e.commit() else e.apply()
     }
     fun getSimpleEqGains(): FloatArray? {
         val str = prefs.getString("simpleEqGains", null) ?: return null

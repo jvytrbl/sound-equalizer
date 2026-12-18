@@ -43,7 +43,9 @@ class EasyBandsView(context: Context) : View(context) {
     private val track = Paint(Paint.ANTI_ALIAS_FLAG)
     private val trackStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = d }
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val knob = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFF4F4F4.toInt(); setShadowLayer(6 * d, 0f, 2 * d, 0x80000000.toInt()) }
+    private val knob = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFF4F4F4.toInt() }
+    // Dark outline instead of a shadow layer: shadows forced slow software drawing on every frame of a drag.
+    private val knobEdge = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 2 * d; color = 0x99000000.toInt() }
     private val mid = Paint().apply { color = 0x29FFFFFF; strokeWidth = d }
     private val header = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textSize = 12 * sp; textAlign = Paint.Align.CENTER; typeface = Typeface.DEFAULT_BOLD; letterSpacing = 0.08f
@@ -53,7 +55,6 @@ class EasyBandsView(context: Context) : View(context) {
     private val r = RectF()
 
     init {
-        setLayerType(LAYER_TYPE_SOFTWARE, null) // knob shadow
         isClickable = true
         contentDescription = context.getString(com.bearinmind.equalizer314.R.string.easy_sliders_desc)
     }
@@ -100,6 +101,7 @@ class EasyBandsView(context: Context) : View(context) {
                 canvas.drawRoundRect(r, trackW / 2, trackW / 2, fill)
             }
             r.set(cx - 14 * d, y - 4 * d, cx + 14 * d, y + 4 * d)
+            canvas.drawRoundRect(r, 4 * d, 4 * d, knobEdge)
             canvas.drawRoundRect(r, 4 * d, 4 * d, knob)
             label.color = if (on) 0xFFFFFFFF.toInt() else 0xFFB4B4B4.toInt()
             label.typeface = if (on) Typeface.DEFAULT_BOLD else Typeface.DEFAULT

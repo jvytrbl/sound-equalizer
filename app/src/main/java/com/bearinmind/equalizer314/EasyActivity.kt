@@ -107,7 +107,7 @@ class EasyActivity : AppCompatActivity() {
 
     private val handler = Handler(Looper.getMainLooper())
     private var applyQueued = false
-    private val applyRunnable = Runnable { applyQueued = false; pushToEngine() }
+    private val applyRunnable = Runnable { applyQueued = false; pushToEngine(sync = false) }
 
     // ---- colours: the app's dark gray, with glass panels ----
     private val cBg = 0xFF0E0E10.toInt()
@@ -254,15 +254,15 @@ class EasyActivity : AppCompatActivity() {
         pushToEngine()
     }
 
-    private fun pushToEngine() {
-        if (store.applyToEngine(model, eqPrefs)) service?.applyEasySound()
+    private fun pushToEngine(sync: Boolean = true) {
+        if (store.applyToEngine(model, eqPrefs, sync)) service?.applyEasySound()
     }
 
-    /** While dragging: at most one engine update every 80 ms. */
+    /** While dragging: at most one engine update every 150 ms (each one rewrites the live EQ). */
     private fun queueApply() {
         if (applyQueued) return
         applyQueued = true
-        handler.postDelayed(applyRunnable, 80L)
+        handler.postDelayed(applyRunnable, 150L)
     }
 
     private fun isPowerOn() = eqPrefs.getPowerState()
@@ -588,10 +588,12 @@ class EasyActivity : AppCompatActivity() {
         val slider = slider(0f, 100f, 5f, model.activeBoost.toFloat()).apply {
             contentDescription = getString(R.string.volume_boost)
             setLabelFormatter { getString(R.string.volume_boost_value, it.toInt()) }
-            addOnChangeListener { _, v, fromUser ->
-                if (!fromUser) return@addOnChangeListener
-                model.setBoost(v.toInt()); show(v.toInt()); commit()
-            }
+            // Text follows the finger; the boost is saved and applied once, when the finger lifts.
+            addOnChangeListener { _, v, fromUser -> if (fromUser) show(v.toInt()) }
+            addOnSliderTouchListener(object : Slider.OnSliderTouchListener {
+                override fun onStartTrackingTouch(s: Slider) {}
+                override fun onStopTrackingTouch(s: Slider) { model.setBoost(s.value.toInt()); commit() }
+            })
         }
         card.addView(slider, LinearLayout.LayoutParams(-1, dp(48)))
         card.addView(warn)
@@ -819,10 +821,11 @@ class EasyActivity : AppCompatActivity() {
             c.addView(slider(0f, 100f, 5f, d.boost.toFloat()).apply {
                 contentDescription = getString(R.string.easy_device_boost)
                 setLabelFormatter { getString(R.string.volume_boost_value, it.toInt()) }
-                addOnChangeListener { _, value, fromUser ->
-                    if (!fromUser) return@addOnChangeListener
-                    model.setDeviceBoost(key, value.toInt()); v.text = boostText(value.toInt()); commit()
-                }
+                addOnChangeListener { _, value, fromUser -> if (fromUser) v.text = boostText(value.toInt()) }
+                addOnSliderTouchListener(object : Slider.OnSliderTouchListener {
+                    override fun onStartTrackingTouch(s: Slider) {}
+                    override fun onStopTrackingTouch(s: Slider) { model.setDeviceBoost(key, s.value.toInt()); commit() }
+                })
             }, LinearLayout.LayoutParams(-1, dp(48)))
             c.addView(pill(getString(R.string.easy_forget), Style.DANGER) {
                 model.forgetDevice(key); commit(); dialog.dismiss(); render()

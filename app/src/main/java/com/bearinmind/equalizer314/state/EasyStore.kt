@@ -76,7 +76,7 @@ class EasyStore(context: Context) {
             .putString("globalPreset", m.globalPresetId)
             .putInt("globalBoost", m.globalBoost)
             .putString("current", m.currentKey)
-            .commit()
+            .apply()
     }
 
     /**
@@ -98,11 +98,11 @@ class EasyStore(context: Context) {
     }
 
     /** Write the model's active sound + boost where the engine reads them. Returns true when the gains changed. */
-    fun applyToEngine(m: EasyModel, eqPrefs: EqPreferencesManager): Boolean {
+    fun applyToEngine(m: EasyModel, eqPrefs: EqPreferencesManager, sync: Boolean = true): Boolean {
         val gains = m.activeGains
         val old = runCatching { eqPrefs.getSimpleEqGains() }.getOrNull()
         val changed = old == null || !old.contentEquals(gains)
-        if (changed) eqPrefs.saveSimpleEqGains(gains)
+        if (changed) eqPrefs.saveSimpleEqGains(gains, sync)
         if (eqPrefs.getVolumeBoostPercent() != m.activeBoost) eqPrefs.saveVolumeBoostPercent(m.activeBoost)
         return changed
     }
