@@ -313,6 +313,20 @@ class SessionEffectManager(private val context: Context) {
         for ((sid, info) in sessionInfo.toMap()) attach(sid, info.packageName, info.source)
     }
 
+    /** "Refresh EQ": release every per-app DP and build each one again from scratch (what an output change does). */
+    @Synchronized
+    fun rebuildAll() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return
+        for ((_, dp) in sessions) { try { dp.release() } catch (_: Throwable) {} }
+        sessions.clear(); appliedSig.clear()
+        layouts.clear()
+        if (eqPrefs.usesSessionProcessing() && eqPrefs.getPowerState()) {
+            for ((sid, info) in sessionInfo.toMap()) attach(sid, info.packageName, info.source)
+        }
+        Log.d(TAG, "rebuildAll: ${sessions.size} effect(s) rebuilt")
+        notifySessionsChanged()
+    }
+
     /** Re-evaluate per-session DP attachment on a routing-mode change. */
     @Synchronized
     fun onRoutingModeChanged() {

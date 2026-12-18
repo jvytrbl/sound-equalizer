@@ -672,6 +672,16 @@ class EasyActivity : AppCompatActivity() {
         box.addView(switchRow(getString(R.string.headphones_fix), getString(R.string.headphones_fix_desc) + pixelHint, fixOn) { on ->
             setHeadphonesFix(on, detect)
         })
+        box.addView(text(getString(R.string.refresh_eq_desc), 13f, cSub).apply { setPadding(0, dp(12), 0, dp(8)) })
+        box.addView(pill(getString(R.string.refresh_eq), Style.OUTLINE) { refreshEq() }, LinearLayout.LayoutParams(-1, dp(48)))
+    }
+
+    /** Rebuild every EQ effect from scratch, the same clean start that reconnecting the earbuds gives. */
+    private fun refreshEq() {
+        if (!isPowerOn()) { Toast.makeText(this, R.string.refresh_eq_off, Toast.LENGTH_SHORT).show(); return }
+        try { startService(Intent(this, EqService::class.java).setAction(EqService.ACTION_REFRESH_EFFECTS)) } catch (_: Exception) {}
+        snack(getString(R.string.refresh_eq_done), null, null)
+        handler.postDelayed({ if (tab == Tab.SETTINGS) refreshSoundCheck() }, 800L)
     }
 
     /** Headphones fix = per-app effects with System-wide routing (Session-based leaves unbound apps without EQ). */

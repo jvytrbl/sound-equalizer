@@ -634,4 +634,8 @@
     <string name="group_bass">Bass</string>
     <string name="group_mids">Mids</string>
     <string name="group_treble">Treble</string>
+    <string name="refresh_eq">Refresh EQ</string>
+    <string name="refresh_eq_desc">Sound stuttering, or sliders not changing anything? Refresh rebuilds the EQ from scratch, like reconnecting your earbuds.</string>
+    <string name="refresh_eq_done">EQ refreshed</string>
+    <string name="refresh_eq_off">Turn the EQ on first (power button on the Sound tab).</string>
 </resources>

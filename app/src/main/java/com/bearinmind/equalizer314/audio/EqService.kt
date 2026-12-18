@@ -76,6 +76,8 @@ class EqService : Service() {
         const val ACTION_ATTACH_SESSION = "com.bearinmind.equalizer314.ATTACH_SESSION"
         const val ACTION_DETACH_SESSION = "com.bearinmind.equalizer314.DETACH_SESSION"
         const val ACTION_APPLY_ROUTING_MODE = "com.bearinmind.equalizer314.APPLY_ROUTING_MODE"
+        /** Trblwave "Refresh EQ": rebuild the global DP and every per-app DP from scratch. */
+        const val ACTION_REFRESH_EFFECTS = "com.jvytrbl.trblwave.REFRESH_EFFECTS"
         /** Reverb prefs changed — push to every attached per-session reverb. */
         const val ACTION_APPLY_REVERB = "com.bearinmind.equalizer314.APPLY_REVERB"
         /** Set by the pipeline switch, so only turning reverb on (not every slider push) reports a phone without reverb. */
@@ -1060,6 +1062,16 @@ class EqService : Service() {
                     applyProcessingState()
                     updateNotification()
                 }
+                return START_STICKY
+            }
+            ACTION_REFRESH_EFFECTS -> {
+                if (dynamicsManager.isActive && dynamicsManager.reattachActive()) {
+                    applyPersistedMbcConfig()
+                    syncSystemSoundBypassFromCurrent()
+                    Log.d(TAG, "Refresh EQ: global DP rebuilt")
+                }
+                sessionUpdateHandler.post { sessionEffects?.rebuildAll() }
+                updateNotification()
                 return START_STICKY
             }
             ACTION_APPLY_ROUTING_MODE -> {
