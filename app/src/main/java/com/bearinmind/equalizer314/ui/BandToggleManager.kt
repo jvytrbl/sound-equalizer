@@ -900,7 +900,7 @@ class BandToggleManager(
                 setMargins(2, 0, 2, 0)
             }
             cornerRadius = (12 * activity.resources.displayMetrics.density).toInt()
-            textSize = 11f
+            textSize = 13f
             val vertPad = ((if (compact) 3 else 6) * activity.resources.displayMetrics.density).toInt()
             setPadding(0, vertPad, 0, vertPad)
             insetTop = 0; insetBottom = 0
@@ -938,7 +938,7 @@ class BandToggleManager(
                 setMargins(2, 0, 2, 0)
             }
             cornerRadius = (12 * activity.resources.displayMetrics.density).toInt()
-            textSize = 11f
+            textSize = 13f
             val vertPad = ((if (compact) 3 else 6) * activity.resources.displayMetrics.density).toInt()
             setPadding(0, vertPad, 0, vertPad)
             insetTop = 0; insetBottom = 0

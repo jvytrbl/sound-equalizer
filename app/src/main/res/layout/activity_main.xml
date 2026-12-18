@@ -56,8 +56,8 @@
                             android:layout_weight="1"
                             android:layout_marginEnd="4dp"
                             android:text="@string/parametric"
-                            android:textSize="12sp"
-                            android:minHeight="0dp"
+                            android:textSize="14sp"
+                            android:minHeight="@dimen/touch_min"
                             android:insetTop="0dp"
                             android:insetBottom="0dp"
                             android:paddingTop="7dp"
@@ -66,8 +66,8 @@
                             android:paddingEnd="8dp"
                             android:maxLines="1"
                             app:autoSizeTextType="uniform"
-                            app:autoSizeMinTextSize="8sp"
-                            app:autoSizeMaxTextSize="12sp"
+                            app:autoSizeMinTextSize="12sp"
+                            app:autoSizeMaxTextSize="15sp"
                             app:cornerRadius="12dp" />
 
                         <!-- Graphic mode tab retired — hidden, not removed
@@ -81,8 +81,8 @@
                             android:layout_marginStart="4dp"
                             android:visibility="gone"
                             android:text="@string/graphic"
-                            android:textSize="12sp"
-                            android:minHeight="0dp"
+                            android:textSize="14sp"
+                            android:minHeight="@dimen/touch_min"
                             android:insetTop="0dp"
                             android:insetBottom="0dp"
                             android:paddingTop="7dp"
@@ -91,8 +91,8 @@
                             android:paddingEnd="8dp"
                             android:maxLines="1"
                             app:autoSizeTextType="uniform"
-                            app:autoSizeMinTextSize="8sp"
-                            app:autoSizeMaxTextSize="12sp"
+                            app:autoSizeMinTextSize="12sp"
+                            app:autoSizeMaxTextSize="15sp"
                             app:cornerRadius="12dp" />
 
                         <com.google.android.material.button.MaterialButton
@@ -103,8 +103,8 @@
                             android:layout_weight="1"
                             android:layout_marginStart="4dp"
                             android:text="@string/table"
-                            android:textSize="12sp"
-                            android:minHeight="0dp"
+                            android:textSize="14sp"
+                            android:minHeight="@dimen/touch_min"
                             android:insetTop="0dp"
                             android:insetBottom="0dp"
                             android:paddingTop="7dp"
@@ -113,8 +113,8 @@
                             android:paddingEnd="8dp"
                             android:maxLines="1"
                             app:autoSizeTextType="uniform"
-                            app:autoSizeMinTextSize="8sp"
-                            app:autoSizeMaxTextSize="12sp"
+                            app:autoSizeMinTextSize="12sp"
+                            app:autoSizeMaxTextSize="15sp"
                             app:cornerRadius="12dp" />
 
                         <!-- Simple mode tab retired — hidden, not removed
@@ -128,8 +128,8 @@
                             android:layout_marginStart="4dp"
                             android:visibility="gone"
                             android:text="@string/simple"
-                            android:textSize="12sp"
-                            android:minHeight="0dp"
+                            android:textSize="14sp"
+                            android:minHeight="@dimen/touch_min"
                             android:insetTop="0dp"
                             android:insetBottom="0dp"
                             android:paddingTop="7dp"
@@ -138,8 +138,8 @@
                             android:paddingEnd="8dp"
                             android:maxLines="1"
                             app:autoSizeTextType="uniform"
-                            app:autoSizeMinTextSize="8sp"
-                            app:autoSizeMaxTextSize="12sp"
+                            app:autoSizeMinTextSize="12sp"
+                            app:autoSizeMaxTextSize="15sp"
                             app:cornerRadius="12dp" />
                     </LinearLayout>
                 </LinearLayout>

@@ -1,4 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <dimen name="filter_btn_radius">8dp</dimen>
+
+    <!-- Trblwave size tokens: change these to make the whole app bigger or smaller. -->
+    <!-- Minimum touch area (Android accessibility guideline). -->
+    <dimen name="touch_min">48dp</dimen>
+    <!-- Icon drawn inside a touch_min button: (48 - 28) / 2 padding. -->
+    <dimen name="touch_icon_padding">10dp</dimen>
+    <dimen name="bottom_bar_height">68dp</dimen>
+    <dimen name="power_button_size">48dp</dimen>
+    <!-- Smallest text the app uses for labels and captions. -->
+    <dimen name="text_label">12sp</dimen>
+    <dimen name="text_small">13sp</dimen>
+    <dimen name="text_body">14sp</dimen>
 </resources>
