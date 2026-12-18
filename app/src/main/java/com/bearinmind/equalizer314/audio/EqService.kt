@@ -172,7 +172,7 @@ class EqService : Service() {
         }
     }
     private val sessionPrefListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        if (key == "volumeBoostPercent") applyVolumeBoost()
+        if (key == "volumeBoostPercent" || key == "easyMode") applyVolumeBoost()
         refreshSessionProcessing()
     }
 
@@ -199,6 +199,7 @@ class EqService : Service() {
     /** Volume boost changed: feed the new gain to the global DP's input stage and turn its limiter on/off to match. */
     private fun applyVolumeBoost() {
         DynamicsProcessingManager.volumeBoostDb = EqPreferencesManager(this).getVolumeBoostDb()
+        DynamicsProcessingManager.forceLimiter = EqPreferencesManager(this).isEasyMode()
         if (dynamicsManager.isActive) {
             dynamicsManager.applyInputGain()
             dynamicsManager.pushLimiterUpdate()
@@ -607,6 +608,7 @@ class EqService : Service() {
             DynamicsProcessingManager.interleaveEnabled = p.getDpInterleave()
             DynamicsProcessingManager.compatMode = p.getDpCompatMode()
             DynamicsProcessingManager.volumeBoostDb = p.getVolumeBoostDb()
+            DynamicsProcessingManager.forceLimiter = p.isEasyMode()
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             registerReceiver(

@@ -36,8 +36,11 @@ class DynamicsProcessingManager {
         /** Live volume boost (dB) added to the input gain of the global and every per-app DP; the limiter turns on while it's above 0. */
         @Volatile
         var volumeBoostDb = 0f
+        /** Easy mode keeps the limiter on: slider boosts alone can push loud songs past full scale (heard as distortion). */
+        @Volatile
+        var forceLimiter = false
         /** Limiter must run whenever the boost could push peaks past full scale. */
-        fun limiterNeeded(userEnabled: Boolean): Boolean = userEnabled || volumeBoostDb > 0f
+        fun limiterNeeded(userEnabled: Boolean): Boolean = userEnabled || forceLimiter || volumeBoostDb > 0f
 
         /** Writes MBC bands into any DP — disabled bands get neutral pass-through params (AOSP ignores inUse=false). */
         fun writeMbcBands(
