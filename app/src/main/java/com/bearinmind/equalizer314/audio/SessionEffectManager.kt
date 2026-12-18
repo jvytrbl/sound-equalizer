@@ -543,7 +543,7 @@ class SessionEffectManager(private val context: Context) {
         return listOf(
             bands(loaded.leftEq), bands(loaded.rightEq), loaded.preampDb, loaded.json.toString(), loaded.live,
             eqPrefs.getEqEnabled(), eqPrefs.getChannelBalancePercent(), eqPrefs.getLeftChannelGainDb(),
-            eqPrefs.getRightChannelGainDb(), DynamicsProcessingManager.volumeBoostDb, DynamicsProcessingManager.forceLimiter,
+            eqPrefs.getRightChannelGainDb(), DynamicsProcessingManager.volumeBoostDb,
         ).joinToString("|")
     }
 
