@@ -1,3 +1,3 @@
-No user-visible changes.
-
-- Build hygiene: disabled the AGP "Dependency metadata" signing block that F-Droid's scanner flags. Required for F-Droid reproducible build acceptance.
+Fixed sound cutting out with Headphones fix on: the app no longer checks Android's audio state every half second, keeps the EQ on a stream through short gaps, and only rewrites the EQ when something really changed
+Fixed lag in the Easy screens: sliders draw with the graphics chip again, and nothing is written to storage on the screen's thread while you drag
+Fixed distortion on loud, bass-heavy songs: Easy mode keeps the safety limiter on
