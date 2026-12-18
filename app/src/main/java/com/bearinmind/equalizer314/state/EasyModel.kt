@@ -6,7 +6,8 @@ package com.bearinmind.equalizer314.state
  * Pure Kotlin (no Android types) so the rules are unit-tested:
  *  - each device remembers its preset and its volume boost; with [remember] off every device shares one;
  *  - choosing a preset only switches to it — nothing is ever overwritten by trying another sound;
- *  - editing a built-in preset first makes your own copy ("Bass boost (mine)"), the original stays;
+ *  - moving a slider makes a draft: it plays at once but no preset changes until you save it
+ *    (update the preset, or save a new one); a built-in can only be saved as a new preset;
  *  - one preset can be used by any number of devices.
  * [EasyStore] saves and loads it.
  */
@@ -22,6 +23,12 @@ class EasyModel(
     class Preset(val id: String, var name: String, var gains: FloatArray, val builtIn: Boolean = false) {
         fun copy(gains: FloatArray = this.gains) = Preset(id, name, gains, builtIn)
     }
+
+    /** Unsaved slider changes on top of [baseId]. */
+    class Draft(val baseId: String, var gains: FloatArray)
+
+    /** Drafts by device key ([SHARED_KEY] when sounds are shared): each device keeps its own until saved or discarded. */
+    val drafts: MutableMap<String, Draft> = mutableMapOf()
 
     class Device(
         val key: String, var name: String, val kind: Kind,
@@ -39,7 +46,12 @@ class EasyModel(
             Preset("b2", "Clear vocals", floatArrayOf(-2f, -2f, -1f, 0f, 1f, 3f, 4f, 3f, 1f, 0f), builtIn = true),
             Preset("b3", "Bright", floatArrayOf(0f, 0f, 0f, 0f, 0f, 1f, 2f, 4f, 5f, 6f), builtIn = true),
             Preset("b4", "Podcast / Voice", floatArrayOf(-6f, -4f, -2f, 0f, 2f, 4f, 4f, 2f, 0f, -2f), builtIn = true),
+            // Strong low end that keeps voices clear: a little less Warmth, mids at Normal, a lift at Edge/Clarity.
+            Preset("b5", "Clear bass", floatArrayOf(5f, 5f, 4f, -1f, 0f, 0f, 1f, 2f, 2f, 1f), builtIn = true),
         )
+
+        /** Draft key used when sounds are shared (Remember per device off) or no device is known. */
+        const val SHARED_KEY = "*"
 
         /** Device kind from the routing key's prefix (see DeviceIdentity.keyOf). */
         fun kindOf(key: String): Kind = when {
@@ -68,6 +80,14 @@ class EasyModel(
     val activePreset: Preset get() = preset(target?.presetId ?: globalPresetId)
     val activeBoost: Int get() = target?.boost ?: globalBoost
 
+    private val targetKey: String get() = target?.key ?: SHARED_KEY
+    /** The draft being edited for the device playing now (only while it still sits on the same preset). */
+    val activeDraft: Draft? get() = drafts[targetKey]?.takeIf { it.baseId == activePreset.id }
+    val hasDraft: Boolean get() = activeDraft != null
+    fun hasDraftFor(key: String): Boolean = drafts[key]?.let { d -> device(key)?.presetId == d.baseId } == true
+    /** What plays: the draft when there is one, else the saved preset. */
+    val activeGains: FloatArray get() = activeDraft?.gains ?: activePreset.gains
+
     /** Devices using [presetId] (by their own choice). */
     fun devicesUsing(presetId: String): List<Device> = devices.filter { it.presetId == presetId }
 
@@ -84,6 +104,7 @@ class EasyModel(
     /** Switch the active device (or the shared sound) to [presetId]. Never changes any preset. */
     fun selectPreset(presetId: String) {
         val id = preset(presetId).id
+        drafts.remove(targetKey)
         val t = target
         if (t != null) t.presetId = id else globalPresetId = id
     }
@@ -95,25 +116,37 @@ class EasyModel(
     }
 
     fun setDeviceBoost(key: String, percent: Int) { device(key)?.boost = percent.coerceIn(0, 100) }
-    fun setDevicePreset(key: String, presetId: String) { device(key)?.presetId = preset(presetId).id }
+    fun setDevicePreset(key: String, presetId: String) {
+        val d = device(key) ?: return
+        d.presetId = preset(presetId).id
+        drafts.remove(key)
+    }
 
     /**
-     * Edit the active sound. A built-in preset is copied to "<name> (mine)" first and the
-     * active device switches to the copy, so the built-in stays as it was. Returns the edited preset.
+     * Change the sound being edited. Nothing is saved: the change goes into a draft on top of
+     * the active preset (dropped again if it ends up equal to the preset). Returns the draft gains.
      */
-    fun editActive(edit: (FloatArray) -> Unit): Preset {
-        var p = activePreset
-        if (p.builtIn) {
-            p = Preset(newId(), uniqueName("${p.name} (mine)"), p.gains.copyOf())
-            presets.add(p)
-            selectPreset(p.id)
-        }
-        val g = p.gains.copyOf()
+    fun editDraft(edit: (FloatArray) -> Unit): FloatArray {
+        val base = activePreset
+        val g = (activeDraft?.gains ?: base.gains).copyOf()
         edit(g)
         for (i in g.indices) g[i] = clampGain(g[i])
-        p.gains = g
-        return p
+        if (g.contentEquals(base.gains)) drafts.remove(targetKey) else drafts[targetKey] = Draft(base.id, g)
+        return g
     }
+
+    /** Save the draft into its preset ("Update"). Built-ins can't be updated. */
+    fun saveDraftToPreset(): Boolean {
+        val d = activeDraft ?: return false
+        val p = activePreset
+        if (p.builtIn) return false
+        p.gains = d.gains.copyOf()
+        // Other devices' drafts on this preset no longer differ in the same way; keep them as they are.
+        drafts.remove(targetKey)
+        return true
+    }
+
+    fun discardDraft() { drafts.remove(targetKey) }
 
     /** Why [name] can't be used for a preset (null when it can). [exceptId]: the preset being renamed. */
     fun nameProblem(name: String, exceptId: String? = null): NameProblem? {
@@ -140,7 +173,7 @@ class EasyModel(
         if (nameProblem(name) != null) return null
         val p = Preset(newId(), name.trim(), FloatArray(BANDS) { clampGain(gains.getOrElse(it) { 0f }) })
         presets.add(p)
-        if (useNow) selectPreset(p.id)
+        if (useNow) selectPreset(p.id)   // also clears the draft it came from
         return p
     }
 
@@ -157,6 +190,7 @@ class EasyModel(
         presets.remove(p)
         devices.filter { it.presetId == id }.forEach { it.presetId = NORMAL_ID }
         if (globalPresetId == id) globalPresetId = NORMAL_ID
+        drafts.values.removeAll { it.baseId == id }
         return true
     }
 
@@ -164,8 +198,10 @@ class EasyModel(
     fun assignDevices(presetId: String, keys: Set<String>) {
         val id = preset(presetId).id
         for (d in devices) {
+            val before = d.presetId
             if (d.key in keys) d.presetId = id
             else if (d.presetId == id) d.presetId = NORMAL_ID
+            if (d.presetId != before) drafts.remove(d.key)
         }
     }
 
@@ -174,13 +210,14 @@ class EasyModel(
         presets.map { Preset(it.id, it.name, it.gains.copyOf(), it.builtIn) }.toMutableList(),
         devices.map { Device(it.key, it.name, it.kind, it.presetId, it.boost, it.lastSeen) }.toMutableList(),
         remember, globalPresetId, globalBoost, currentKey,
-    )
+    ).also { c -> drafts.forEach { (k, d) -> c.drafts[k] = Draft(d.baseId, d.gains.copyOf()) } }
 
     /** Put back a [snapshot] (the current device stays whatever is playing now). */
     fun restore(from: EasyModel) {
         val playing = currentKey
         presets.clear(); presets.addAll(from.snapshot().presets)
         devices.clear(); devices.addAll(from.snapshot().devices)
+        drafts.clear(); drafts.putAll(from.snapshot().drafts)
         remember = from.remember; globalPresetId = from.globalPresetId; globalBoost = from.globalBoost
         currentKey = playing ?: from.currentKey
     }

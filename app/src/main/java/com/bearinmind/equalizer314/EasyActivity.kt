@@ -119,6 +119,7 @@ class EasyActivity : AppCompatActivity() {
     private val cLight = 0xFFEDEDED.toInt()
     private val cOk = 0xFF9BE3B0.toInt()
     private val cWarn = 0xFFFFB4B4.toInt()
+    private val cDraft = 0xFFFFD58A.toInt()
 
     private val conn = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, b: IBinder?) {
@@ -374,7 +375,9 @@ class EasyActivity : AppCompatActivity() {
                 orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
                 background = if (on) round(18, 0x29FFFFFF, 0) else null
                 addView(EasyIconView(this@EasyActivity, icon, 24).apply { color = if (on) Color.WHITE else cMuted })
-                addView(text(getString(label), 12f, if (on) Color.WHITE else cMuted, bold = true).apply { setPadding(0, dp(3), 0, 0) })
+                // Wrap-content + centred: a vertical LinearLayout otherwise stretches the label to full width, left-aligned.
+                addView(text(getString(label), 12f, if (on) Color.WHITE else cMuted, bold = true).apply { setPadding(0, dp(3), 0, 0); gravity = Gravity.CENTER },
+                    LinearLayout.LayoutParams(-2, -2))
                 setOnClickListener { if (tab != t) { tab = t; scroll.scrollTo(0, 0); render() } }
                 asButton(this)
                 if (on) ViewCompat.setStateDescription(this, getString(R.string.on))
@@ -399,7 +402,8 @@ class EasyActivity : AppCompatActivity() {
         val presetBtn = row(gap = 6).apply {
             background = round(14, 0x14FFFFFF, 0x2EFFFFFF)
             setPadding(dp(14), 0, dp(10), 0)
-            addView(text(pname(preset), 14f, cText, bold = true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; maxWidth = dp(96) })
+            addView(text(if (model.hasDraft) getString(R.string.easy_draft_tag, pname(preset)) else pname(preset), 14f, cText, bold = true)
+                .apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; maxWidth = dp(110) })
             addView(EasyIconView(this@EasyActivity, EasyIconView.CHEVRON_DOWN, 16))
             setOnClickListener { showPickSheet(null) }
             asButton(this)
@@ -408,13 +412,15 @@ class EasyActivity : AppCompatActivity() {
         body.addView(devCard)
 
         val others = model.devicesUsing(preset.id).filter { it.key != model.currentKey }.map { it.name }
+        val draft = model.hasDraft
         val note = when {
+            draft -> getString(if (preset.builtIn) R.string.easy_draft_note_builtin else R.string.easy_draft_note, pname(preset))
             !model.remember -> getString(R.string.easy_note_shared_all)
             preset.builtIn -> getString(R.string.easy_note_builtin)
             others.isNotEmpty() -> getString(R.string.easy_note_also, pname(preset), others.joinToString(", "))
             else -> getString(R.string.easy_note_own)
         }
-        body.addView(text(note, 13f, cMuted).apply { setPadding(dp(6), dp(8), dp(6), dp(12)) })
+        body.addView(text(note, if (draft) 14f else 13f, if (draft) cDraft else cMuted, bold = draft).apply { setPadding(dp(6), dp(8), dp(6), dp(12)) })
         if (!isPowerOn()) body.addView(text(getString(R.string.easy_eq_off), 14f, cWarn).apply { setPadding(dp(6), 0, dp(6), dp(12)) })
 
         // EQ card
@@ -424,7 +430,7 @@ class EasyActivity : AppCompatActivity() {
             setPadding(dp(12), dp(16), dp(12), dp(14))
             alpha = if (isPowerOn()) 1f else 0.55f
         }
-        curveView = EasyCurveView(this).also { it.gains = preset.gains; eq.addView(it, LinearLayout.LayoutParams(-1, dp(92))) }
+        curveView = EasyCurveView(this).also { it.gains = model.activeGains; eq.addView(it, LinearLayout.LayoutParams(-1, dp(92))) }
 
         val caption = row(gap = 8).apply { setPadding(dp(4), dp(10), dp(4), dp(10)) }
         caption.addView(squareButton("−", getString(R.string.easy_less)) { step(-1) })
@@ -437,12 +443,12 @@ class EasyActivity : AppCompatActivity() {
         eq.addView(caption)
 
         bandsView = EasyBandsView(this).also { v ->
-            v.gains = preset.gains; v.selected = sel
+            v.gains = model.activeGains; v.selected = sel
             v.onSelect = { i -> sel = i; pendingSnap = model.snapshot(); updateCaption() }
             v.onChange = { i, g ->
                 pendingSnap?.let { undoSnap = it; pendingSnap = null }
-                model.editActive { it[i] = g }
-                curveView?.gains = model.activePreset.gains
+                model.editDraft { it[i] = g }
+                curveView?.gains = model.activeGains
                 updateCaption()
                 queueApply()
             }
@@ -453,9 +459,11 @@ class EasyActivity : AppCompatActivity() {
         updateCaption()
 
         val actions = row(gap = 10).apply { setPadding(0, dp(12), 0, 0) }
-        actions.addView(pill(getString(R.string.easy_reset), Style.DANGER) { reset() }, LinearLayout.LayoutParams(0, dp(48), 1f))
+        // Saved: Reset · Undo · Save as preset.  Draft: Discard · Undo · Save (update or save as new).
+        if (draft) actions.addView(pill(getString(R.string.easy_discard), Style.DANGER) { discard() }, LinearLayout.LayoutParams(0, dp(48), 1f))
+        else actions.addView(pill(getString(R.string.easy_reset), Style.DANGER) { reset() }, LinearLayout.LayoutParams(0, dp(48), 1f))
         actions.addView(pill(getString(R.string.easy_undo), Style.OUTLINE) { undo() }.apply { alpha = if (undoSnap != null) 1f else 0.4f }, LinearLayout.LayoutParams(0, dp(48), 1f))
-        actions.addView(pill(getString(R.string.easy_save_as), Style.PRIMARY) { showSaveSheet() }, LinearLayout.LayoutParams(0, dp(48), 1.4f))
+        actions.addView(pill(getString(if (draft) R.string.easy_save else R.string.easy_save_as), Style.PRIMARY) { saveFlow(null) }, LinearLayout.LayoutParams(0, dp(48), 1.4f))
         eq.addView(actions)
         body.addView(eq)
 
@@ -485,20 +493,20 @@ class EasyActivity : AppCompatActivity() {
     }
 
     private fun updateCaption() {
-        val g = model.activePreset.gains.getOrElse(sel) { 0f }
+        val g = model.activeGains.getOrElse(sel) { 0f }
         captionName?.text = PlainLabels.bandName(this, PlainLabels.FREQUENCIES[sel])
         captionLevel?.text = PlainLabels.level(this, g)
     }
 
     private fun step(delta: Int) {
         undoSnap = model.snapshot()
-        model.editActive { it[sel] = it[sel] + delta }
+        model.editDraft { it[sel] = it[sel] + delta }
         commit(); render()
     }
 
     private fun reset() {
         undoSnap = model.snapshot()
-        model.editActive { it.fill(0f) }
+        model.editDraft { it.fill(0f) }
         commit(); render()
         snack(getString(R.string.easy_reset_done), getString(R.string.easy_undo)) { undo() }
     }
@@ -509,8 +517,52 @@ class EasyActivity : AppCompatActivity() {
         commit(); render()
     }
 
+    private fun discard() {
+        undoSnap = model.snapshot()
+        model.discardDraft()
+        commit(); render()
+        snack(getString(R.string.easy_discarded), getString(R.string.easy_undo)) { undo() }
+    }
+
+    /**
+     * Save what's playing. A draft of your own preset offers Update or Save as new; a built-in
+     * (or no draft) goes straight to Save as new. [after] runs once something was saved.
+     */
+    private fun saveFlow(after: (() -> Unit)?) {
+        val p = model.activePreset
+        if (!model.hasDraft || p.builtIn) { showSaveSheet(after); return }
+        sheet(getString(R.string.easy_save_choice_title), getString(R.string.easy_save_choice_sub), { c, d ->
+            c.addView(pill(getString(R.string.easy_update_preset, pname(p)), Style.PRIMARY) {
+                model.saveDraftToPreset(); commit(); d.dismiss(); render()
+                snack(getString(R.string.easy_updated, pname(p)), null, null)
+                after?.invoke()
+            }, LinearLayout.LayoutParams(-1, dp(52)))
+            c.addView(pill(getString(R.string.easy_save_new), Style.OUTLINE) {
+                d.dismiss(); showSaveSheet(after)
+            }, LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(10) })
+        })
+    }
+
+    /** Before anything that leaves the draft (another sound, another preset): ask to save it first. */
+    private fun leaveDraft(action: () -> Unit) {
+        if (!model.hasDraft) { action(); return }
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.easy_unsaved_title)
+            .setMessage(getString(R.string.easy_unsaved_body, pname(model.activePreset)))
+            .setPositiveButton(R.string.easy_save) { _, _ -> saveFlow(after = action) }
+            .setNegativeButton(R.string.easy_discard) { _, _ -> model.discardDraft(); commit(); action() }
+            .setNeutralButton(R.string.easy_keep_editing) { _, _ -> render() }
+            .setOnCancelListener { render() }
+            .show()
+    }
+
     /** Switch to [p] without changing any preset; offer the way back to your own sound. */
     private fun trySound(p: EasyModel.Preset) {
+        if (p.id == model.activePreset.id) return
+        leaveDraft { doTrySound(p) }
+    }
+
+    private fun doTrySound(p: EasyModel.Preset) {
         val prev = model.activePreset
         if (p.id == prev.id) return
         model.selectPreset(p.id)
@@ -551,7 +603,7 @@ class EasyActivity : AppCompatActivity() {
 
     private fun buildDevices() {
         body.addView(switchCard(getString(R.string.easy_remember), getString(R.string.easy_remember_desc), model.remember) { on ->
-            model.remember = on; commit(); render()
+            leaveDraft { model.remember = on; commit(); render() }
         })
         body.addView(sectionLabel(getString(R.string.easy_devices_used)))
         val list = model.devices.sortedWith(compareByDescending<EasyModel.Device> { it.key == model.currentKey }.thenByDescending { it.lastSeen })
@@ -727,8 +779,12 @@ class EasyActivity : AppCompatActivity() {
                 setPadding(dp(14), dp(8), dp(14), dp(8))
                 minimumHeight = dp(56)
                 setOnClickListener {
-                    if (key == null) model.selectPreset(p.id) else model.setDevicePreset(key, p.id)
-                    commit(); dialog.dismiss(); render()
+                    val go = {
+                        if (key == null) model.selectPreset(p.id) else model.setDevicePreset(key, p.id)
+                        commit(); render()
+                    }
+                    dialog.dismiss()
+                    if (key == null || key == model.currentKey) leaveDraft(go) else go()
                 }
                 asButton(this)
                 ViewCompat.setStateDescription(this, getString(if (on) R.string.on else R.string.off_2))
@@ -809,7 +865,8 @@ class EasyActivity : AppCompatActivity() {
             c.addView(text(getString(R.string.easy_untick_note), 13f, cMuted).apply { setPadding(0, dp(4), 0, dp(12)) })
             val here = model.currentDevice?.name ?: getString(R.string.easy_this_device)
             c.addView(pill(getString(R.string.easy_use_now, here), Style.PRIMARY) {
-                model.selectPreset(p.id); commit(); dialog.dismiss(); tab = Tab.SOUND; render()
+                dialog.dismiss()
+                leaveDraft { model.selectPreset(p.id); commit(); tab = Tab.SOUND; render() }
             }, LinearLayout.LayoutParams(-1, dp(52)))
             if (!p.builtIn) c.addView(pill(getString(R.string.easy_delete_preset), Style.DANGER) {
                 val n = p.name
@@ -824,8 +881,8 @@ class EasyActivity : AppCompatActivity() {
         })
     }
 
-    private fun showSaveSheet() {
-        val gains = model.activePreset.gains.copyOf()
+    private fun showSaveSheet(after: (() -> Unit)? = null) {
+        val gains = model.activeGains.copyOf()
         val here = model.currentDevice?.name ?: getString(R.string.easy_this_device)
         sheet(getString(R.string.easy_save_title), getString(R.string.easy_save_sub), { c, dialog ->
             c.addView(miniCurve(gains, cLight).apply { background = round(14, 0x40000000, 0) }, LinearLayout.LayoutParams(-1, dp(70)))
@@ -851,8 +908,11 @@ class EasyActivity : AppCompatActivity() {
                 val name = field.text.toString()
                 if (model.nameProblem(name) != null) return@pill
                 val p = model.addPreset(name, gains, useHere.isChecked) ?: return@pill
+                // Saved elsewhere, so the draft's changes are kept in the new preset.
+                if (!useHere.isChecked) model.discardDraft()
                 commit(); dialog.dismiss(); render()
                 snack(getString(R.string.easy_saved, p.name), null, null)
+                after?.invoke()
             }
             buttons.addView(save, LinearLayout.LayoutParams(0, dp(52), 1.4f))
             c.addView(buttons)
@@ -1068,6 +1128,7 @@ class EasyActivity : AppCompatActivity() {
     private fun pname(p: EasyModel.Preset): String = if (!p.builtIn) p.name else getString(when (p.id) {
         "b1" -> R.string.easy_preset_bass_boost; "b2" -> R.string.easy_preset_clear_vocals
         "b3" -> R.string.easy_preset_bright; "b4" -> R.string.easy_preset_podcast
+        "b5" -> R.string.easy_preset_clear_bass
         else -> R.string.easy_preset_normal
     })
 

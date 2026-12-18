@@ -565,9 +565,9 @@
     <string name="kind_other">Output</string>
     <string name="easy_this_device">This phone</string>
     <string name="easy_note_shared_all">Same sound on every device.</string>
-    <string name="easy_note_builtin">Built-in sound. Moving a slider saves your own copy; the original stays as it is.</string>
-    <string name="easy_note_also">Changes save to “%1$s”, also used on %2$s.</string>
-    <string name="easy_note_own">Changes save to this device automatically.</string>
+    <string name="easy_note_builtin">Built-in sound. Move a slider to start a draft, then save it as your own preset.</string>
+    <string name="easy_note_also">“%1$s” is also used on %2$s. Saving changes to it updates those too.</string>
+    <string name="easy_note_own">Used on this device. Move a slider to start a draft.</string>
     <string name="easy_less">Less</string>
     <string name="easy_more">More</string>
     <string name="easy_save_as">Save as preset</string>
@@ -590,12 +590,12 @@
     <string name="easy_not_used">Not used on any device</string>
     <string name="easy_no_presets">No presets yet. Shape a sound and tap Save as preset.</string>
     <string name="easy_pick_title">Sound for %1$s</string>
-    <string name="easy_pick_sub">Pick a preset. Edits you make are saved to it automatically.</string>
+    <string name="easy_pick_sub">Pick a preset. Changes you make stay a draft until you save them.</string>
     <string name="easy_device_sub">%1$s · %2$s. Choose its sound and boost.</string>
     <string name="easy_device_boost">Volume boost on this device</string>
     <string name="easy_forget">Forget this device</string>
     <string name="easy_preset_custom_sub">Your sound. Tick every device that should use it.</string>
-    <string name="easy_preset_builtin_sub">Built-in sound. Moving a slider while using it makes your own copy.</string>
+    <string name="easy_preset_builtin_sub">Built-in sound. Changes you make to it can be saved as your own preset.</string>
     <string name="easy_use_on">Use on these devices</string>
     <string name="easy_untick_note">Unticked devices go back to Normal. One preset can serve as many devices as you like.</string>
     <string name="easy_use_now">Use on %1$s now</string>
@@ -622,4 +622,19 @@
     <string name="easy_recommended">Recommended</string>
     <string name="easy_sliders_desc">Sound sliders grouped into bass, mids and treble. Use the minus and plus buttons to change the selected one.</string>
     <string name="easy_eq_off">EQ is switched off. Tap the power button to hear your sound.</string>
+    <!-- Trblwave: draft mode -->
+    <string name="easy_draft_tag">%1$s · draft</string>
+    <string name="easy_draft_note">Draft: your changes to “%1$s” are playing but not saved yet. Save to keep them, or Discard.</string>
+    <string name="easy_draft_note_builtin">Draft: your changes to “%1$s” are playing but not saved yet. Save them as your own preset, or Discard.</string>
+    <string name="easy_discard">Discard</string>
+    <string name="easy_discarded">Changes discarded</string>
+    <string name="easy_keep_editing">Keep editing</string>
+    <string name="easy_save_choice_title">Save your changes</string>
+    <string name="easy_save_choice_sub">Update the preset, or keep it as it is and save a new one.</string>
+    <string name="easy_update_preset">Update “%1$s”</string>
+    <string name="easy_save_new">Save as new preset…</string>
+    <string name="easy_updated">Updated “%1$s”</string>
+    <string name="easy_unsaved_title">Save your changes?</string>
+    <string name="easy_unsaved_body">You changed “%1$s” but haven’t saved it yet.</string>
+    <string name="easy_preset_clear_bass">Clear bass</string>
 </resources>

@@ -40,26 +40,53 @@ class EasyModelTest {
     }
 
     @Test
-    fun editingABuiltInMakesYourOwnCopy() {
+    fun editsAreADraftUntilSaved() {
         val m = model()
-        m.selectPreset("b1")
-        val edited = m.editActive { it[0] = 2f }
-        assertFalse(edited.builtIn)
-        assertEquals("Bass boost (mine)", edited.name)
-        assertEquals(edited.id, m.activePreset.id)
-        assertEquals(6f, m.preset("b1").gains[0], 0f)
-        assertEquals(2f, edited.gains[0], 0f)
-        // A second edit changes the copy, not yet another copy.
-        val again = m.editActive { it[1] = 1f }
-        assertEquals(edited.id, again.id)
+        val mine = m.activePreset
+        m.editDraft { it[5] = 3f }
+        assertTrue(m.hasDraft)
+        assertEquals(3f, m.activeGains[5], 0f)          // you hear the draft
+        assertEquals(0f, m.preset(mine.id).gains[5], 0f) // the preset is untouched
+        assertTrue(m.saveDraftToPreset())
+        assertFalse(m.hasDraft)
+        assertEquals(3f, m.preset(mine.id).gains[5], 0f)
     }
 
     @Test
-    fun gainsStayInRange() {
+    fun aBuiltInDraftCanOnlyBeSavedAsANewPreset() {
         val m = model()
-        val p = m.editActive { it[0] = 40f; it[1] = -40f }
-        assertEquals(12f, p.gains[0], 0f)
-        assertEquals(-12f, p.gains[1], 0f)
+        m.selectPreset("b1")
+        m.editDraft { it[0] = 2f }
+        assertFalse(m.saveDraftToPreset())
+        assertEquals(6f, m.preset("b1").gains[0], 0f)
+        val p = m.addPreset("Night", m.activeGains, useNow = true)!!
+        assertFalse(m.hasDraft)
+        assertEquals(p.id, m.activePreset.id)
+        assertEquals(2f, p.gains[0], 0f)
+    }
+
+    @Test
+    fun draftsBelongToTheirDeviceAndGoAwayWhenTheyMatchThePreset() {
+        val m = model()
+        m.editDraft { it[9] = 6f }
+        m.routeTo("SPEAKER:", "Phone speaker", 2L)
+        assertFalse(m.hasDraft)
+        m.routeTo("BT:AA", "Soundpeats Air6 HS", 3L)
+        assertTrue(m.hasDraft)
+        val original = m.activePreset.gains[9]
+        m.editDraft { it[9] = original }
+        assertFalse(m.hasDraft)
+    }
+
+    @Test
+    fun switchingPresetOrDiscardingDropsTheDraft() {
+        val m = model()
+        m.editDraft { it[0] = 0f }
+        m.discardDraft()
+        assertFalse(m.hasDraft)
+        m.editDraft { it[0] = 0f }
+        m.selectPreset("b2")
+        assertFalse(m.hasDraft)
     }
 
     @Test
@@ -109,10 +136,11 @@ class EasyModelTest {
     fun undoSnapshotRestoresPresetsAndAssignments() {
         val m = model()
         val snap = m.snapshot()
-        m.editActive { it.fill(0f) }
+        m.editDraft { it.fill(0f) }
         m.setBoost(0)
         m.restore(snap)
-        assertEquals(6f, m.activePreset.gains[0], 0f)
+        assertFalse(m.hasDraft)
+        assertEquals(6f, m.activeGains[0], 0f)
         assertEquals(60, m.activeBoost)
     }
 }

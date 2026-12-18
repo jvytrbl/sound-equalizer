@@ -37,6 +37,16 @@ class EasyStore(context: Context) {
                 }
             }
         }
+        runCatching {
+            prefs.getString("drafts", null)?.let { s ->
+                val o = JSONObject(s)
+                for (k in o.keys()) {
+                    val d = o.getJSONObject(k); val g = d.getJSONArray("gains")
+                    m.drafts[k] = EasyModel.Draft(d.getString("base"),
+                        FloatArray(EasyModel.BANDS) { i -> if (i < g.length()) g.getDouble(i).toFloat() else 0f })
+                }
+            }
+        }
         m.remember = prefs.getBoolean("remember", true)
         m.globalPresetId = prefs.getString("globalPreset", EasyModel.NORMAL_ID) ?: EasyModel.NORMAL_ID
         m.globalBoost = prefs.getInt("globalBoost", 0)
@@ -54,7 +64,12 @@ class EasyStore(context: Context) {
         for (d in m.devices) devices.put(JSONObject().apply {
             put("key", d.key); put("name", d.name); put("preset", d.presetId); put("boost", d.boost); put("seen", d.lastSeen)
         })
+        val drafts = JSONObject()
+        for ((k, d) in m.drafts) drafts.put(k, JSONObject().apply {
+            put("base", d.baseId); put("gains", JSONArray().apply { d.gains.forEach { put(it.toDouble()) } })
+        })
         prefs.edit()
+            .putString("drafts", drafts.toString())
             .putString("presets", presets.toString())
             .putString("devices", devices.toString())
             .putBoolean("remember", m.remember)
@@ -84,7 +99,7 @@ class EasyStore(context: Context) {
 
     /** Write the model's active sound + boost where the engine reads them. Returns true when the gains changed. */
     fun applyToEngine(m: EasyModel, eqPrefs: EqPreferencesManager): Boolean {
-        val gains = m.activePreset.gains
+        val gains = m.activeGains
         val old = runCatching { eqPrefs.getSimpleEqGains() }.getOrNull()
         val changed = old == null || !old.contentEquals(gains)
         if (changed) eqPrefs.saveSimpleEqGains(gains)
