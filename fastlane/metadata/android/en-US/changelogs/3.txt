@@ -1,3 +1,5 @@
-No user-visible changes.
-
-- Build hygiene: added .gitattributes enforcing LF line endings for text files so APK builds are byte-identical across Windows and Linux, enabling reproducible builds for F-Droid.
+Added draft mode: slider changes play right away but only save when you tap Save (update the preset or save a new one)
+Added "Save your changes?" before switching away from unsaved changes
+Added a "Clear bass" sound: strong bass with clear voices
+Fixed the bottom bar labels not being centred
+Fixed sliders reacting too fast: a touch only selects, and a value changes only with a deliberate up or down drag
