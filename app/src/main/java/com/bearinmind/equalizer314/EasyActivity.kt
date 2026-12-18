@@ -175,6 +175,13 @@ class EasyActivity : AppCompatActivity() {
         store.migrateIfNeeded(eqPrefs)
         // Easy mode always plays the 10 sliders (Simple mode's engine path).
         eqPrefs.saveSimpleEqEnabled(true)
+        // Advanced mode's "EQ curve off" switch has no control here; left off, the sliders would do nothing.
+        if (!eqPrefs.getEqEnabled()) {
+            eqPrefs.saveEqEnabled(true)
+            if (eqPrefs.getPowerState()) try {
+                startService(Intent(this, EqService::class.java).setAction(EqService.ACTION_RELOAD_PREFS))
+            } catch (_: Exception) {}
+        }
         model = store.load()
         followCurrentDevice()
         commit()
