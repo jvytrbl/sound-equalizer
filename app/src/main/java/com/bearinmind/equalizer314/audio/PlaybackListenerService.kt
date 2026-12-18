@@ -271,7 +271,10 @@ class PlaybackListenerService : NotificationListenerService() {
     companion object {
         private const val TAG = "PlaybackListenerSvc"
         private const val DEBOUNCE_MS = 100L
-        private const val HEARTBEAT_MS = 3000L
+        /** Clean-up check only. Every snapshot dumps the audio service, which stalls playback for a moment while an
+         *  EQ effect runs (heard as a stutter every few seconds); starts, stops and app switches arrive through
+         *  the playback and media-session callbacks straight away, so the periodic check can be rare. */
+        private const val HEARTBEAT_MS = 30_000L
         /** Compatibility mode still reacts quickly, but bursts of callbacks become one dump. */
         private const val COMPAT_DEBOUNCE_MS = 150L
     }

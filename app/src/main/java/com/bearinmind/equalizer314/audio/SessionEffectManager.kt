@@ -819,7 +819,7 @@ class SessionEffectManager(private val context: Context) {
             "com.bearinmind.equalizer314.SESSIONS_CHANGED"
         /** Pipeline EffectId.name for the reverb card — keep in sync with AudioEffectsPipelineActivity. */
         const val EFFECT_REVERB_NAME = "ENVIRONMENTAL_REVERB"
-        /** Heartbeats (3 s apart) a detected stream may be missing before its EQ is taken off. */
+        /** Snapshots in a row a detected stream may be missing before its EQ is taken off. */
         private const val DETACH_AFTER_MISSES = 3
         /** Sentinel written then read back to see whether the engine stores the reflections params. */
         private const val PROBE_DELAY_MS = 25
