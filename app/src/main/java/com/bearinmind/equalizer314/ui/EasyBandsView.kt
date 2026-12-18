@@ -108,23 +108,44 @@ class EasyBandsView(context: Context) : View(context) {
         }
     }
 
+    // Touch: a touch only selects a band; the value moves after a deliberate vertical drag, relative to
+    // where the drag started (no jump to the finger), and stays on that band until the finger lifts.
     private var dragging = -1
+    private var moving = false
+    private var downX = 0f
+    private var downY = 0f
+    private var startGain = 0f
+    private val slop = android.view.ViewConfiguration.get(context).scaledTouchSlop.toFloat()
 
-    private fun bandAt(x: Float): Int = (0 until 10).minByOrNull { abs(centerX(it) - x) } ?: 0
+    /** Nearest band, but the selected one wins within ¾ of a column, so it is easy to stay on. */
+    private fun bandAt(x: Float): Int {
+        if (abs(centerX(selected) - x) < colW() * 0.75f) return selected
+        return (0 until 10).minByOrNull { abs(centerX(it) - x) } ?: 0
+    }
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 parent?.requestDisallowInterceptTouchEvent(true)
                 dragging = bandAt(e.x)
+                moving = false
+                downX = e.x; downY = e.y
+                startGain = gains[dragging]
                 selected = dragging
                 onSelect?.invoke(dragging)
-                update(e.y)
             }
-            MotionEvent.ACTION_MOVE -> if (dragging >= 0) update(e.y)
+            MotionEvent.ACTION_MOVE -> if (dragging >= 0) {
+                val dy = e.y - downY
+                if (!moving) {
+                    // Start only on a clearly vertical drag; a sideways drift hands the touch back to the page.
+                    if (abs(dy) > slop && abs(dy) > abs(e.x - downX)) { moving = true; downY = e.y }
+                    else if (abs(e.x - downX) > slop * 2) { parent?.requestDisallowInterceptTouchEvent(false); dragging = -1 }
+                } else update(e.y)
+            }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                if (dragging >= 0) onDragEnd?.invoke()
+                if (dragging >= 0 && moving) onDragEnd?.invoke()
                 dragging = -1
+                moving = false
                 parent?.requestDisallowInterceptTouchEvent(false)
                 if (e.actionMasked == MotionEvent.ACTION_UP) performClick()
             }
@@ -136,7 +157,8 @@ class EasyBandsView(context: Context) : View(context) {
 
     private fun update(y: Float) {
         val t = trackTop(); val b = trackBottom()
-        val g = Math.round(((b - y) / (b - t) * 24f - 12f).coerceIn(-12f, 12f)).toFloat()
+        // Relative: the full track height is the full −12…+12 range.
+        val g = Math.round((startGain + (downY - y) / (b - t) * 24f).coerceIn(-12f, 12f)).toFloat()
         if (g != gains[dragging]) {
             gains[dragging] = g
             invalidate()
