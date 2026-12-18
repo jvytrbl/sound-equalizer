@@ -638,4 +638,10 @@
     <string name="refresh_eq_desc">Sound stuttering, or sliders not changing anything? Refresh rebuilds the EQ from scratch, like reconnecting your earbuds.</string>
     <string name="refresh_eq_done">EQ refreshed</string>
     <string name="refresh_eq_off">Turn the EQ on first (power button on the Sound tab).</string>
+    <string name="report_title">Problem report</string>
+    <string name="report_desc">Something wrong? Copy a report while it’s happening and paste it to whoever is helping you. It contains your Trblwave settings, your audio devices, the apps the EQ is on, and the app’s recent log.</string>
+    <string name="report_copy">Copy report</string>
+    <string name="report_share">Share report</string>
+    <string name="report_building">Making the report…</string>
+    <string name="report_copied">Report copied. Paste it in the chat.</string>
 </resources>

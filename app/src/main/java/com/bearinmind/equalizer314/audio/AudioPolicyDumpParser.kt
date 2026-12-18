@@ -58,6 +58,15 @@ object AudioPolicyDumpParser {
         return resolveUidsToPackages(context, uidToSessions)
     }
 
+    /** Text of [service]'s dump (at most [maxLines] lines), or null when it can't be read. Used by the diagnostics report. */
+    fun dumpText(service: String, maxLines: Int = 20000, timeoutMs: Long = 2500L): List<String>? = try {
+        val out = ArrayList<String>()
+        streamDump(service, timeoutMs) { if (out.size < maxLines) out.add(it) }?.let { out }
+    } catch (t: Throwable) {
+        Log.w(TAG, "dumpText($service) failed", t)
+        null
+    }
+
     /** Dump [service] via dumpAsync, feeding each line to [onLine] until EOF or [timeoutMs]; null when the binder is missing or the dump was refused. */
     private fun streamDump(service: String, timeoutMs: Long, onLine: (String) -> Unit): Unit? {
         val binder = obtainBinder(service) ?: return null

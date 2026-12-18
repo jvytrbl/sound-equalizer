@@ -632,6 +632,16 @@ class EasyActivity : AppCompatActivity() {
         soundCheckBox = column(24).also { body.addView(it, spaced(12)) }
         refreshSoundCheck()
 
+        // Problem report: settings, attached effects and the app's log in one copyable text.
+        val report = column(24)
+        report.addView(text(getString(R.string.report_title), 17f, cText, bold = true))
+        report.addView(text(getString(R.string.report_desc), 13f, cSub).apply { setPadding(0, dp(4), 0, dp(10)) })
+        val reportButtons = row(gap = 10)
+        reportButtons.addView(pill(getString(R.string.report_copy), Style.PRIMARY) { buildReport(share = false) }, LinearLayout.LayoutParams(0, dp(48), 1f))
+        reportButtons.addView(pill(getString(R.string.report_share), Style.OUTLINE) { buildReport(share = true) }, LinearLayout.LayoutParams(0, dp(48), 1f))
+        report.addView(reportButtons)
+        body.addView(report, spaced(12))
+
         val misc = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = round(24, cGlass, cGlassStroke) }
         misc.addView(listRow(getString(R.string.easy_backup_export), "") { exportLauncher.launch("Trblwave-backup.json") })
         misc.addView(listRow(getString(R.string.easy_backup_import), "") { importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) })
@@ -674,6 +684,29 @@ class EasyActivity : AppCompatActivity() {
         })
         box.addView(text(getString(R.string.refresh_eq_desc), 13f, cSub).apply { setPadding(0, dp(12), 0, dp(8)) })
         box.addView(pill(getString(R.string.refresh_eq), Style.OUTLINE) { refreshEq() }, LinearLayout.LayoutParams(-1, dp(48)))
+    }
+
+    /** Gather the problem report off the main thread, then copy it or open the share sheet. */
+    private fun buildReport(share: Boolean) {
+        snack(getString(R.string.report_building), null, null)
+        val svc = service
+        Thread {
+            val text = runCatching { DiagnosticsReport.build(applicationContext, svc) }
+                .getOrElse { "Trblwave problem report failed: ${it.message}" }
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (share) {
+                    val send = Intent(Intent.ACTION_SEND).setType("text/plain")
+                        .putExtra(Intent.EXTRA_SUBJECT, "Trblwave problem report")
+                        .putExtra(Intent.EXTRA_TEXT, text)
+                    startActivity(Intent.createChooser(send, getString(R.string.report_share)))
+                } else {
+                    (getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager)
+                        ?.setPrimaryClip(ClipData.newPlainText("Trblwave problem report", text))
+                    snack(getString(R.string.report_copied), null, null)
+                }
+            }
+        }.start()
     }
 
     /** Rebuild every EQ effect from scratch, the same clean start that reconnecting the earbuds gives. */
