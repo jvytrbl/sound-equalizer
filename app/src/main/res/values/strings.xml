@@ -660,4 +660,10 @@
     <string name="notif_easy_normal">Normal</string>
     <string name="notif_easy_back">Back to my sound</string>
     <string name="quick_normal_note">Playing Normal (set from the notification). Tap to go back to your sound.</string>
+    <string name="notif_battery_pct">%1$d%%</string>
+    <string name="notif_battery_desc">%1$s battery %2$d%%</string>
+    <string name="sound_check_battery">Show earbud battery in the notification</string>
+    <string name="sound_check_battery_ok">Allowed</string>
+    <string name="sound_check_battery_missing">Not allowed yet. Tap to allow “Nearby devices”</string>
+    <string name="battery_permission_settings">Open Permissions → Nearby devices → Allow</string>
 </resources>

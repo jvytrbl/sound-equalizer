@@ -213,6 +213,33 @@ class EasyActivity : AppCompatActivity() {
         model = store.load()
         followCurrentDevice()
         render()
+        // Earbud battery in the notification needs "Nearby devices": ask once, when a Bluetooth device is in use.
+        if (model.currentDevice?.kind == EasyModel.Kind.BLUETOOTH) askBluetoothPermission(fromUser = false)
+    }
+
+    private val btPermLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) sendBroadcast(Intent(EqService.ACTION_NOTIFICATION_REFRESH).setPackage(packageName))
+        if (tab == Tab.SETTINGS) refreshSoundCheck()
+    }
+
+    /** Asks for BLUETOOTH_CONNECT (Android 12+). Automatic asks happen once; a tap after a refusal opens App info. */
+    private fun askBluetoothPermission(fromUser: Boolean) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        if (com.bearinmind.equalizer314.audio.BluetoothBatteryTracker.hasPermission(this)) return
+        val asked = eqPrefs.wasBluetoothPermissionAsked()
+        if (!fromUser && asked) return
+        val perm = android.Manifest.permission.BLUETOOTH_CONNECT
+        if (fromUser && asked && !shouldShowRequestPermissionRationale(perm)) {
+            // Android won't show the dialog again: send them to App info → Permissions.
+            try {
+                startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    android.net.Uri.fromParts("package", packageName, null)))
+                Toast.makeText(this, R.string.battery_permission_settings, Toast.LENGTH_LONG).show()
+            } catch (_: Exception) {}
+            return
+        }
+        eqPrefs.setBluetoothPermissionAsked()
+        btPermLauncher.launch(perm)
     }
 
     override fun onPause() {
@@ -744,6 +771,11 @@ class EasyActivity : AppCompatActivity() {
         })
         box.addView(statusRow(getString(R.string.sound_check_deep),
             getString(if (deep) R.string.sound_check_deep_ok else R.string.sound_check_deep_missing), deep) { showDeepDetectSteps() })
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val bt = com.bearinmind.equalizer314.audio.BluetoothBatteryTracker.hasPermission(this)
+            box.addView(statusRow(getString(R.string.sound_check_battery),
+                getString(if (bt) R.string.sound_check_battery_ok else R.string.sound_check_battery_missing), bt) { askBluetoothPermission(fromUser = true) })
+        }
         val pixelHint = if (Build.MANUFACTURER.equals("Google", true) && !fixOn) " " + getString(R.string.headphones_fix_pixel_hint) else ""
         box.addView(switchRow(getString(R.string.headphones_fix), getString(R.string.headphones_fix_desc) + pixelHint, fixOn) { on ->
             setHeadphonesFix(on, detect)

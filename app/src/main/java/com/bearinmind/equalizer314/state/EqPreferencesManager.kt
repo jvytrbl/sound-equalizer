@@ -1231,6 +1231,10 @@ class EqPreferencesManager(context: Context) {
     fun setEasyModeAsked() { prefs.edit().putBoolean("easyModeAsked", true).apply() }
 
     /** Volume boost, 0..100 % (100 % = [com.bearinmind.equalizer314.audio.DynamicsProcessingManager.MAX_VOLUME_BOOST_DB]). */
+    /** Whether Easy mode already asked once for "Nearby devices" (Bluetooth battery). */
+    fun wasBluetoothPermissionAsked(): Boolean = prefs.getBoolean("btPermissionAsked", false)
+    fun setBluetoothPermissionAsked() { prefs.edit().putBoolean("btPermissionAsked", true).apply() }
+
     /** Low-volume loudness compensation (Easy Settings). Off by default. */
     fun isLoudnessEnabled(): Boolean = prefs.getBoolean(KEY_LOUDNESS, false)
     fun setLoudnessEnabled(on: Boolean) { prefs.edit().putBoolean(KEY_LOUDNESS, on).apply() }

@@ -79,6 +79,8 @@ class EqService : Service() {
         /** Trblwave "Refresh EQ": rebuild the global DP and every per-app DP from scratch. */
         const val ACTION_REFRESH_EFFECTS = "com.jvytrbl.trblwave.REFRESH_EFFECTS"
         /** Longest a held before/after compare may last before the EQ comes back on its own. */
+        /** Battery chip state for the problem report. */
+        @Volatile var batteryReport: String = "not built yet"
         const val COMPARE_MAX_MS = 60_000L
         /** Notification button: switch between Normal (flat) and the user's sound. */
         const val ACTION_TOGGLE_NORMAL = "com.jvytrbl.trblwave.TOGGLE_NORMAL"
@@ -183,6 +185,9 @@ class EqService : Service() {
         mbcCompHandler.removeCallbacks(notifRefresh)
         mbcCompHandler.postDelayed(notifRefresh, 400L)
     }
+    /** Bluetooth battery levels for the notification chips; refreshes the notification on change. */
+    private val batteryTracker by lazy { BluetoothBatteryTracker(this) { scheduleNotificationRefresh() } }
+
     private val easyPrefs by lazy { getSharedPreferences("easy_mode", Context.MODE_PRIVATE) }
     private val easyPrefListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
         scheduleNotificationRefresh()
@@ -1431,6 +1436,7 @@ class EqService : Service() {
         EqPreferencesManager.quickNormal = false
         mbcCompHandler.removeCallbacks(loudnessRunnable)
         mbcCompHandler.removeCallbacks(notifRefresh)
+        batteryTracker.stop()
         try { easyPrefs.unregisterOnSharedPreferenceChangeListener(easyPrefListener) } catch (_: Exception) {}
         sessionPrefStores.forEach { it.unregisterOnSharedPreferenceChangeListener(sessionPrefListener) }
         if (sessionUpdateThread.isInitialized()) {
@@ -1520,7 +1526,7 @@ class EqService : Service() {
             .addAction(R.drawable.ic_nav_power, actionLabel, togglePending)
 
         if (prefs.isEasyMode()) {
-            addEasyBody(builder, prefs, isOn, volumePercent)
+            addEasyBody(builder, prefs, isOn, volumePercent, title)
             return builder.build()
         }
 
@@ -1578,7 +1584,7 @@ class EqService : Service() {
     }
 
     /** Easy mode notification: Sound, Device, Volume (+ boost), Loudness, plus a Normal / Back button. */
-    private fun addEasyBody(builder: NotificationCompat.Builder, prefs: EqPreferencesManager, isOn: Boolean, volumePercent: Int) {
+    private fun addEasyBody(builder: NotificationCompat.Builder, prefs: EqPreferencesManager, isOn: Boolean, volumePercent: Int, title: String) {
         val m = runCatching { com.bearinmind.equalizer314.state.EasyStore(this).load() }.getOrNull()
         val lines = mutableListOf<String>()
         if (m != null) {
@@ -1600,7 +1606,34 @@ class EqService : Service() {
                       else getString(R.string.notif_easy_loudness_idle))
         }
         builder.setContentText(lines.firstOrNull() ?: "")
-        builder.setStyle(NotificationCompat.BigTextStyle().bigText(lines.joinToString("\n")))
+
+        // Battery chips for connected Bluetooth devices (only those that report a level).
+        batteryTracker.ensureStarted()
+        val chips = BatteryChips.build(batteryTracker.snapshot(), BatteryChips.addressFromKey(lastDeviceKey))
+        batteryReport = "permission=${BluetoothBatteryTracker.hasPermission(this)} levelRead=${batteryTracker.reflectionWorks} " +
+            "chips=${chips.joinToString { "${it.name} ${it.level}%" + (if (it.current) " (listening)" else "") }.ifEmpty { "none" }}"
+        BatteryChips.collapsedTitle(getString(R.string.app_name), chips)?.let { builder.setContentTitle(it) }
+        if (chips.isEmpty()) {
+            builder.setStyle(NotificationCompat.BigTextStyle().bigText(lines.joinToString("\n")))
+        } else {
+            val big = android.widget.RemoteViews(packageName, R.layout.notif_easy_big)
+            big.setTextViewText(R.id.notif_title, title)
+            big.setTextViewText(R.id.notif_lines, lines.joinToString("\n"))
+            big.removeAllViews(R.id.notif_chips)
+            for (c in chips.take(3)) {
+                val chip = android.widget.RemoteViews(packageName,
+                    if (c.low) R.layout.notif_battery_chip_low else R.layout.notif_battery_chip_normal)
+                chip.setTextViewText(R.id.chip_name, c.name)
+                chip.setTextViewText(R.id.chip_pct, getString(R.string.notif_battery_pct, c.level))
+                chip.setProgressBar(R.id.chip_bar, 100, c.level, false)
+                if (c.current) chip.setInt(R.id.chip, "setBackgroundResource", R.drawable.notif_chip_bg_current)
+                chip.setContentDescription(R.id.chip, getString(R.string.notif_battery_desc, c.name, c.level))
+                big.addView(R.id.notif_chips, chip)
+            }
+            // Android's own frame (icon, app name, buttons) around this body.
+            builder.setStyle(NotificationCompat.DecoratedCustomViewStyle())
+            builder.setCustomBigContentView(big)
+        }
         if (isOn) {
             val normalPending = PendingIntent.getService(
                 this, 3, Intent(this, EqService::class.java).setAction(ACTION_TOGGLE_NORMAL),

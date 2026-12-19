@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Battery chips in the notification (dark system theme). -->
+<resources>
+    <color name="notif_battery_ok">#9BE3B0</color>
+    <color name="notif_battery_low">#FFB4B4</color>
+    <color name="notif_chip_fill">#0DFFFFFF</color>
+    <color name="notif_chip_fill_current">#1F9BE3B0</color>
+    <color name="notif_chip_stroke">#1AFFFFFF</color>
+    <color name="notif_chip_track">#29FFFFFF</color>
+</resources>
