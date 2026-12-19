@@ -167,6 +167,12 @@ class SessionEffectManager(private val context: Context) {
             return
         }
 
+        // Broadcasts come from any app: don't let fake sessions grow the table forever.
+        if (existing == null && sessionInfo.size >= MAX_TRACKED_SESSIONS) {
+            Log.w(TAG, "Session table full ($MAX_TRACKED_SESSIONS); ignoring session=$sessionId")
+            return
+        }
+
         // Track before the routing-mode gate so "Now playing" works in System-wide too.
         sessionInfo[sessionId] = ActiveSession(
             sessionId, packageName, binding?.presetName, source,
@@ -877,6 +883,7 @@ class SessionEffectManager(private val context: Context) {
         private const val DETACH_AFTER_MISSES = 3
         /** How long a paused app keeps its EQ before it is released (resuming within it is seamless). */
         private const val IDLE_RELEASE_MS = 20_000L
+        private const val MAX_TRACKED_SESSIONS = 64
         /** Sentinel written then read back to see whether the engine stores the reflections params. */
         private const val PROBE_DELAY_MS = 25
         /** AOSP's ReverbConvertLevel table: combined millibels → 0..100 wet mix. */

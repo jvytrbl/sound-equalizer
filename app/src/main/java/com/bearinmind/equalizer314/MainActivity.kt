@@ -89,7 +89,7 @@ class  MainActivity : AppCompatActivity() {
     ) { uri ->
         if (uri == null) return@registerForActivityResult
         try {
-            val text = contentResolver.openInputStream(uri)?.bufferedReader()?.readText()
+            val text = contentResolver.openInputStream(uri)?.use { BackupManager.readLimited(it) }
                 ?: throw Exception("empty file")
             var fileName = "Imported"
             contentResolver.query(uri, null, null, null, null)?.use { c ->
@@ -246,7 +246,7 @@ class  MainActivity : AppCompatActivity() {
     ) { uri ->
         if (uri == null) return@registerForActivityResult
         try {
-            val text = contentResolver.openInputStream(uri)?.bufferedReader()?.readText()
+            val text = contentResolver.openInputStream(uri)?.use { BackupManager.readLimited(it) }
             if (text != null && BackupManager.importAll(this, text)) {
                 android.widget.Toast.makeText(this, getString(R.string.backup_restored), android.widget.Toast.LENGTH_SHORT).show()
                 // Rebuild the live DSP from the restored settings before the UI reloads.
@@ -449,7 +449,7 @@ class  MainActivity : AppCompatActivity() {
     private val apoImportLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri == null) return@registerForActivityResult
         try {
-            val text = contentResolver.openInputStream(uri)?.bufferedReader()?.readText() ?: return@registerForActivityResult
+            val text = contentResolver.openInputStream(uri)?.use { BackupManager.readLimited(it) } ?: return@registerForActivityResult
             val profile = com.bearinmind.equalizer314.autoeq.AutoEqParser.parse(text)
             if (profile == null || profile.filters.isEmpty()) {
                 android.widget.Toast.makeText(this, getString(R.string.could_not_parse_apo_preset), android.widget.Toast.LENGTH_LONG).show()
@@ -3204,7 +3204,7 @@ class  MainActivity : AppCompatActivity() {
             val source = eqPrefs.getAutoEqSource() ?: ""
             statusText.text = getString(R.string.name_by_source, name, source)
             statusText.setTextColor(com.google.android.material.color.MaterialColors.getColor(
-                statusText, com.google.android.material.R.attr.colorPrimary, 0xFFBB86FC.toInt()))
+                statusText, androidx.appcompat.R.attr.colorPrimary, 0xFFBB86FC.toInt()))
         } else {
             statusText.text = getString(R.string.select_or_import_a_preset)
             statusText.setTextColor(com.google.android.material.color.MaterialColors.getColor(
@@ -3219,7 +3219,7 @@ class  MainActivity : AppCompatActivity() {
             val type = eqPrefs.getSelectedTargetType() ?: ""
             statusText.text = if (type.isNotBlank()) "$name \u00B7 $type" else name
             statusText.setTextColor(com.google.android.material.color.MaterialColors.getColor(
-                statusText, com.google.android.material.R.attr.colorPrimary, 0xFFBB86FC.toInt()))
+                statusText, androidx.appcompat.R.attr.colorPrimary, 0xFFBB86FC.toInt()))
         } else {
             statusText.text = getString(R.string.import_measurement_blurb)
             statusText.setTextColor(com.google.android.material.color.MaterialColors.getColor(
