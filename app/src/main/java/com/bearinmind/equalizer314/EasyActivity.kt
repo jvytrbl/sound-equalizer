@@ -149,7 +149,7 @@ class EasyActivity : AppCompatActivity() {
     private val importLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@registerForActivityResult
         try {
-            val text = contentResolver.openInputStream(uri)?.bufferedReader()?.readText()
+            val text = contentResolver.openInputStream(uri)?.use { BackupManager.readLimited(it) }
             if (text != null && BackupManager.importAll(this, text)) {
                 Toast.makeText(this, R.string.backup_restored, Toast.LENGTH_SHORT).show()
                 startService(Intent(this, EqService::class.java).setAction(EqService.ACTION_RELOAD_PREFS))
@@ -213,6 +213,12 @@ class EasyActivity : AppCompatActivity() {
         model = store.load()
         followCurrentDevice()
         render()
+    }
+
+    override fun onPause() {
+        // Leaving the screen mid-hold must never leave the EQ off.
+        stopCompare()
+        super.onPause()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -394,6 +400,7 @@ class EasyActivity : AppCompatActivity() {
     // ================= Sound =================
 
     private fun buildSound() {
+        stopCompare() // the page is rebuilt: a press on the old button can't send its release any more
         val dev = model.currentDevice
         val preset = model.activePreset
 
@@ -436,6 +443,7 @@ class EasyActivity : AppCompatActivity() {
             alpha = if (isPowerOn()) 1f else 0.55f
         }
         curveView = EasyCurveView(this).also { it.gains = model.activeGains; eq.addView(it, LinearLayout.LayoutParams(-1, dp(92))) }
+        eq.addView(compareButton(), LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) })
 
         // Bass / Mids / Treble: one group of wide sliders at a time, so a fingertip only lands on one.
         val tabs = LinearLayout(this).apply {
@@ -481,6 +489,52 @@ class EasyActivity : AppCompatActivity() {
         body.addView(boostCard(dev?.name ?: getString(R.string.easy_this_device)).apply {
             (layoutParams as? LinearLayout.LayoutParams)?.topMargin = dp(16)
         })
+    }
+
+    /**
+     * Before/after: while pressed the service plays the sound flat (no EQ,
+     * no boost); letting go brings it back. Press-and-hold, not a toggle, so
+     * the EQ can't be left off by accident.
+     */
+    private fun compareButton(): View {
+        val idle = getString(R.string.compare_hold)
+        val btn = pill(idle, Style.OUTLINE) {}
+        btn.contentDescription = getString(R.string.compare_hold_desc)
+        btn.setOnClickListener(null)
+        btn.setOnTouchListener { v, e ->
+            when (e.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> {
+                    val svc = service
+                    if (svc == null || !isPowerOn()) {
+                        Toast.makeText(this, R.string.compare_needs_eq, Toast.LENGTH_SHORT).show()
+                        return@setOnTouchListener true
+                    }
+                    v.parent?.requestDisallowInterceptTouchEvent(true) // keep the scroll view from stealing it
+                    svc.setCompareOriginal(true); comparing = true
+                    btn.text = getString(R.string.compare_playing)
+                    btn.background = round(16, cLight, 0); btn.setTextColor(cBg)
+                    v.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY)
+                }
+                android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
+                    if (comparing) {
+                        stopCompare()
+                        btn.text = idle
+                        btn.background = round(16, 0x0FFFFFFF, 0x29FFFFFF); btn.setTextColor(cText)
+                        if (e.actionMasked == android.view.MotionEvent.ACTION_UP) v.performClick()
+                    }
+                }
+            }
+            true
+        }
+        return btn
+    }
+
+    private var comparing = false
+
+    private fun stopCompare() {
+        if (!comparing) return
+        comparing = false
+        service?.setCompareOriginal(false)
     }
 
     private fun reset() {
@@ -629,6 +683,9 @@ class EasyActivity : AppCompatActivity() {
         body.addView(switchCard(getString(R.string.easy_mode), getString(R.string.easy_settings_easy_desc), true) { on ->
             if (!on) { eqPrefs.setEasyMode(false); openAdvanced() }
         })
+        body.addView(switchCard(getString(R.string.loudness_title), getString(R.string.loudness_desc), eqPrefs.isLoudnessEnabled()) { on ->
+            eqPrefs.setLoudnessEnabled(on)
+        }, spaced(12))
         soundCheckBox = column(24).also { body.addView(it, spaced(12)) }
         refreshSoundCheck()
 

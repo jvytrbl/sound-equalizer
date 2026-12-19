@@ -43,6 +43,7 @@ object DiagnosticsReport {
         line("Volume boost: ${p.getVolumeBoostPercent()}%  Limiter setting: ${p.getLimiterEnabled()}  Auto gain: ${p.getAutoGainEnabled()}  Preamp: ${p.getPreampGain()} dB")
         line("Engine: DP running=${EqService.isDpRunning}  boost dB=${DynamicsProcessingManager.volumeBoostDb}  compat=${DynamicsProcessingManager.compatMode}")
         line("Slider gains: ${runCatching { p.getSimpleEqGains()?.joinToString() }.getOrNull()}")
+        line("Loudness: ${p.isLoudnessEnabled()}  lift dB=${com.bearinmind.equalizer314.state.EqPreferencesManager.loudnessExtraDb.joinToString()}  Comparing original: ${com.bearinmind.equalizer314.state.EqPreferencesManager.compareOriginal}")
 
         section("Easy mode sound")
         runCatching {

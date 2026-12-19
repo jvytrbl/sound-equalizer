@@ -120,7 +120,7 @@ class MbcActivity : AppCompatActivity() {
 
     private fun updateNavIconTint(icon: android.widget.ImageButton, enabled: Boolean) {
         val tint = if (enabled)
-            com.google.android.material.color.MaterialColors.getColor(icon, com.google.android.material.R.attr.colorPrimary, 0xFFBB86FC.toInt())
+            com.google.android.material.color.MaterialColors.getColor(icon, androidx.appcompat.R.attr.colorPrimary, 0xFFBB86FC.toInt())
         else
             0xFF555555.toInt()
         icon.imageTintList = android.content.res.ColorStateList.valueOf(tint)

@@ -13,6 +13,13 @@ class EasyStore(context: Context) {
     private val app = context.applicationContext
     private val prefs = app.getSharedPreferences("easy_mode", Context.MODE_PRIVATE)
 
+    /** Band gain from stored JSON: finite and inside the slider range (±12 dB). */
+    private fun safeGain(g: JSONArray, k: Int): Float {
+        if (k >= g.length()) return 0f
+        val v = g.optDouble(k, 0.0)
+        return if (v.isNaN() || v.isInfinite()) 0f else v.toFloat().coerceIn(-12f, 12f)
+    }
+
     fun load(): EasyModel {
         val m = EasyModel()
         runCatching {
@@ -22,7 +29,7 @@ class EasyStore(context: Context) {
                     val o = arr.getJSONObject(i)
                     val g = o.getJSONArray("gains")
                     m.presets.add(EasyModel.Preset(o.getString("id"), o.getString("name"),
-                        FloatArray(EasyModel.BANDS) { k -> if (k < g.length()) g.getDouble(k).toFloat() else 0f }))
+                        FloatArray(EasyModel.BANDS) { k -> safeGain(g, k) }))
                 }
             }
         }
@@ -33,7 +40,7 @@ class EasyStore(context: Context) {
                     val o = arr.getJSONObject(i)
                     val key = o.getString("key")
                     m.devices.add(EasyModel.Device(key, o.optString("name", key), EasyModel.kindOf(key),
-                        o.optString("preset", EasyModel.NORMAL_ID), o.optInt("boost", 0), o.optLong("seen", 0L)))
+                        o.optString("preset", EasyModel.NORMAL_ID), o.optInt("boost", 0).coerceIn(0, 100), o.optLong("seen", 0L)))
                 }
             }
         }
@@ -43,13 +50,13 @@ class EasyStore(context: Context) {
                 for (k in o.keys()) {
                     val d = o.getJSONObject(k); val g = d.getJSONArray("gains")
                     m.drafts[k] = EasyModel.Draft(d.getString("base"),
-                        FloatArray(EasyModel.BANDS) { i -> if (i < g.length()) g.getDouble(i).toFloat() else 0f })
+                        FloatArray(EasyModel.BANDS) { i -> safeGain(g, i) })
                 }
             }
         }
         m.remember = prefs.getBoolean("remember", true)
         m.globalPresetId = prefs.getString("globalPreset", EasyModel.NORMAL_ID) ?: EasyModel.NORMAL_ID
-        m.globalBoost = prefs.getInt("globalBoost", 0)
+        m.globalBoost = prefs.getInt("globalBoost", 0).coerceIn(0, 100)
         m.currentKey = prefs.getString("current", null)
         return m
     }

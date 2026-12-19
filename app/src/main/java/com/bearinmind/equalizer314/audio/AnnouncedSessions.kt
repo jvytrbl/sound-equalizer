@@ -10,8 +10,12 @@ object AnnouncedSessions {
     /** Fired on any change, on the caller's thread. */
     @Volatile var onChange: (() -> Unit)? = null
 
+    /** Cap so a misbehaving sender can't grow this without limit. */
+    private const val MAX_SESSIONS = 32
+
     fun open(sessionId: Int, pkg: String) {
         if (sessionId <= 0 || pkg.isEmpty()) return
+        if (!sessions.containsKey(sessionId) && sessions.size >= MAX_SESSIONS) return
         if (sessions.put(sessionId, pkg) != pkg) onChange?.invoke()
     }
 

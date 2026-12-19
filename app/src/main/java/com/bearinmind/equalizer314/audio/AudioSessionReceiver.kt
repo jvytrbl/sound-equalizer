@@ -25,8 +25,15 @@ class AudioSessionReceiver : BroadcastReceiver() {
         )
         val packageName = intent.getStringExtra(AudioEffect.EXTRA_PACKAGE_NAME).orEmpty()
 
-        if (sessionId == AudioEffect.ERROR_BAD_VALUE) {
-            Log.w(TAG, "Missing EXTRA_AUDIO_SESSION on ${intent.action} from $packageName")
+        // Exported receiver: any app can send this, so validate everything.
+        // Session 0 is the global mix (owned by the main engine) and negative
+        // ids are invalid, so only real per-app sessions are accepted.
+        if (sessionId <= 0) {
+            Log.w(TAG, "Ignoring ${intent.action} with invalid session $sessionId")
+            return
+        }
+        if (!isValidPackageName(packageName)) {
+            Log.w(TAG, "Ignoring ${intent.action} with invalid package name")
             return
         }
 
@@ -61,5 +68,10 @@ class AudioSessionReceiver : BroadcastReceiver() {
 
     companion object {
         private const val TAG = "AudioSessionReceiver"
+        private val PACKAGE_RE = Regex("^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)+$")
+
+        /** Java package-name shape, at most 255 chars (Android's limit). */
+        internal fun isValidPackageName(name: String): Boolean =
+            name.length in 3..255 && PACKAGE_RE.matches(name)
     }
 }

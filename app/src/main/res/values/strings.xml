@@ -347,6 +347,7 @@
     <string name="remote_connected_controlling">Remote connected — controlling this device</string>
     <string name="remote_connected">Remote connected</string>
     <string name="remote_disconnected">Remote disconnected</string>
+    <string name="remote_pairing_locked">Too many wrong PINs. Turn TV mode off and on to pair again.</string>
     <string name="settings_changed_by_remote">Settings changed by remote</string>
     <string name="discovery_ad_failed">Discovery ad failed (%1$d)</string>
     <string name="discovery_failed_to_start">Discovery failed to start (%1$d)</string>
@@ -644,4 +645,10 @@
     <string name="report_share">Share report</string>
     <string name="report_building">Making the report…</string>
     <string name="report_copied">Report copied. Paste it in the chat.</string>
+    <string name="compare_hold">Hold to hear original</string>
+    <string name="compare_playing">Playing original…</string>
+    <string name="compare_hold_desc">Press and hold to hear the sound without your EQ and boost. Let go to hear your sound again.</string>
+    <string name="compare_needs_eq">Turn the EQ on first to compare.</string>
+    <string name="loudness_title">Low-volume loudness</string>
+    <string name="loudness_desc">At low volume your ears hear less bass and treble. This adds a gentle lift (up to 6 dB) as you turn the volume down, and fades out above 60% volume.</string>
 </resources>

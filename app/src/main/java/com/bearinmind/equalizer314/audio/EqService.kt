@@ -78,6 +78,8 @@ class EqService : Service() {
         const val ACTION_APPLY_ROUTING_MODE = "com.bearinmind.equalizer314.APPLY_ROUTING_MODE"
         /** Trblwave "Refresh EQ": rebuild the global DP and every per-app DP from scratch. */
         const val ACTION_REFRESH_EFFECTS = "com.jvytrbl.trblwave.REFRESH_EFFECTS"
+        /** Longest a held before/after compare may last before the EQ comes back on its own. */
+        const val COMPARE_MAX_MS = 60_000L
         /** Reverb prefs changed — push to every attached per-session reverb. */
         const val ACTION_APPLY_REVERB = "com.bearinmind.equalizer314.APPLY_REVERB"
         /** Set by the pipeline switch, so only turning reverb on (not every slider push) reports a phone without reverb. */
@@ -175,6 +177,7 @@ class EqService : Service() {
     }
     private val sessionPrefListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key == "volumeBoostPercent") applyVolumeBoost()
+        if (key == EqPreferencesManager.KEY_LOUDNESS) { scheduleLoudnessUpdate(0L); return@OnSharedPreferenceChangeListener }
         refreshSessionProcessing()
     }
 
@@ -188,6 +191,8 @@ class EqService : Service() {
         store.save(m)
         store.applyToEngine(m, p)
         applyEasySound()
+        // Each output keeps its own volume; recheck the loudness lift after a switch.
+        scheduleLoudnessUpdate(500L)
         sendBroadcast(Intent(com.bearinmind.equalizer314.state.EasyStore.ACTION_EASY_CHANGED).setPackage(packageName))
     }
 
@@ -200,11 +205,55 @@ class EqService : Service() {
 
     /** Volume boost changed: feed the new gain to the global DP's input stage and turn its limiter on/off to match. */
     private fun applyVolumeBoost() {
-        DynamicsProcessingManager.volumeBoostDb = EqPreferencesManager(this).getVolumeBoostDb()
+        // Before/after compare plays the original level too, so the boost is dropped while held.
+        DynamicsProcessingManager.volumeBoostDb =
+            if (EqPreferencesManager.compareOriginal) 0f else EqPreferencesManager(this).getVolumeBoostDb()
         if (dynamicsManager.isActive) {
             dynamicsManager.applyInputGain()
             dynamicsManager.pushLimiterUpdate()
         }
+    }
+
+    // ---- before/after compare -------------------------------------------
+
+    /** Safety net: a lost "button released" event can't leave the EQ off. */
+    private val compareTimeout = Runnable { setCompareOriginal(false) }
+
+    /** Hold-to-compare: true plays the sound flat (no EQ, no boost), false restores it. */
+    fun setCompareOriginal(on: Boolean) {
+        watchdogHandler.removeCallbacks(compareTimeout)
+        if (on) watchdogHandler.postDelayed(compareTimeout, COMPARE_MAX_MS)
+        if (EqPreferencesManager.compareOriginal == on) return
+        EqPreferencesManager.compareOriginal = on
+        Log.d(TAG, "Compare original: $on")
+        applyVolumeBoost()
+        applyEasySound()
+    }
+
+    // ---- low-volume loudness ---------------------------------------------
+
+    private val loudnessRunnable = Runnable { updateLoudness() }
+
+    /** Media volume as a fraction of its range (1 = max). */
+    private fun musicVolumeFraction(): Float = try {
+        val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        val min = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) am.getStreamMinVolume(AudioManager.STREAM_MUSIC) else 0
+        Loudness.fraction(am.getStreamVolume(AudioManager.STREAM_MUSIC), min, am.getStreamMaxVolume(AudioManager.STREAM_MUSIC))
+    } catch (_: Exception) { 1f }
+
+    /** Recompute the loudness lift; rewrites the effect only when it actually changed. */
+    private fun updateLoudness() {
+        val p = EqPreferencesManager(this)
+        val extra = if (p.isLoudnessEnabled()) Loudness.extraFor(musicVolumeFraction()) else FloatArray(10)
+        if (extra.contentEquals(EqPreferencesManager.loudnessExtraDb)) return
+        EqPreferencesManager.loudnessExtraDb = extra
+        Log.d(TAG, "Loudness lift now ${extra.joinToString(",")} dB")
+        if (p.isSimpleModeActive()) applyEasySound()
+    }
+
+    private fun scheduleLoudnessUpdate(delayMs: Long = 250L) {
+        mbcCompHandler.removeCallbacks(loudnessRunnable)
+        mbcCompHandler.postDelayed(loudnessRunnable, delayMs)
     }
 
     /** Preference writes and UI edits share a coalesced live-update path. */
@@ -218,6 +267,7 @@ class EqService : Service() {
     private val volumeReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             updateNotification()
+            scheduleLoudnessUpdate()
             // MBC volume compensation: re-apply thresholds at the new volume.
             if (EqPreferencesManager(this@EqService).getMbcVolumeCompEnabled()) {
                 mbcCompHandler.removeCallbacks(mbcCompRunnable)
@@ -610,6 +660,7 @@ class EqService : Service() {
             DynamicsProcessingManager.compatMode = p.getDpCompatMode()
             DynamicsProcessingManager.volumeBoostDb = p.getVolumeBoostDb()
         }
+        scheduleLoudnessUpdate(1000L)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             registerReceiver(
                 volumeReceiver,
@@ -1352,6 +1403,8 @@ class EqService : Service() {
     }
 
     override fun onDestroy() {
+        EqPreferencesManager.compareOriginal = false
+        mbcCompHandler.removeCallbacks(loudnessRunnable)
         sessionPrefStores.forEach { it.unregisterOnSharedPreferenceChangeListener(sessionPrefListener) }
         if (sessionUpdateThread.isInitialized()) {
             sessionUpdateHandler.removeCallbacksAndMessages(null)

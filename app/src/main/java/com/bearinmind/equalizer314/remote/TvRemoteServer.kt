@@ -37,6 +37,10 @@ import java.util.concurrent.TimeUnit
  *
  * Security model: LAN-only, PIN shown on the TV screen at enable time; a
  * successful pair mints a persistent token so reconnects skip the PIN.
+ * Hardening: one PIN guess per connection and [MAX_PIN_FAILURES] per server
+ * start, bounded line length, a pairing timeout for unpaired sockets, a
+ * connection cap, constant-time secret comparison and a capped token list.
+ * Traffic is still plain TCP, so only use TV mode on a trusted network.
  */
 class TvRemoteServer(
     context: Context,
@@ -51,7 +55,43 @@ class TvRemoteServer(
         const val DEFAULT_PORT = 31414
         private const val PREFS = "tv_remote"
         private const val KEY_TOKENS = "pairedTokens"
+        private const val KEY_TOKENS_ORDERED = "pairedTokensOrdered"
+
+        // Hardening limits (security audit, 0.3.0).
+        /** Longest accepted JSON line; a real preset is a few KB. */
+        internal const val MAX_LINE_CHARS = 64 * 1024
+        /** Wrong PINs allowed per server start before pairing locks. */
+        internal const val MAX_PIN_FAILURES = 5
+        /** Simultaneous connections (paired or not). */
+        private const val MAX_CLIENTS = 8
+        /** Paired remotes remembered; the oldest drops out beyond this. */
+        private const val MAX_TOKENS = 10
+        /** An unpaired connection must pair within this time. */
+        private const val AUTH_TIMEOUT_MS = 15_000
+
+        /** Compare secrets without leaking how many characters matched. */
+        internal fun secretEquals(a: String, b: String): Boolean =
+            a.isNotEmpty() && b.isNotEmpty() &&
+                java.security.MessageDigest.isEqual(a.toByteArray(), b.toByteArray())
+
+        /**
+         * Read one '\n'-terminated line, refusing lines longer than [max]
+         * characters (returns null at end of stream; throws on overflow).
+         */
+        internal fun readBoundedLine(r: java.io.Reader, max: Int = MAX_LINE_CHARS): String? {
+            val sb = StringBuilder()
+            while (true) {
+                val ch = r.read()
+                if (ch < 0) return if (sb.isEmpty()) null else sb.toString()
+                if (ch == '\n'.code) return sb.toString().trimEnd('\r')
+                if (sb.length >= max) throw java.io.IOException("line too long")
+                sb.append(ch.toChar())
+            }
+        }
     }
+
+    /** Wrong PINs since this server started; pairing locks at [MAX_PIN_FAILURES]. */
+    private val pinFailures = java.util.concurrent.atomic.AtomicInteger(0)
 
     private val appContext = context.applicationContext
     private val main = Handler(Looper.getMainLooper())
@@ -85,6 +125,7 @@ class TvRemoteServer(
     fun start() {
         if (running) return
         pin = "%06d".format(SecureRandom().nextInt(1_000_000))
+        pinFailures.set(0)
         val ss = try {
             ServerSocket(DEFAULT_PORT)
         } catch (_: Exception) {
@@ -131,6 +172,12 @@ class TvRemoteServer(
     private fun acceptLoop(ss: ServerSocket) {
         while (running) {
             val socket = try { ss.accept() } catch (_: Exception) { break }
+            if (clients.size >= MAX_CLIENTS) {
+                try { socket.close() } catch (_: Exception) {}
+                continue
+            }
+            // Unpaired sockets must pair quickly; cleared once authenticated.
+            try { socket.soTimeout = AUTH_TIMEOUT_MS } catch (_: Exception) {}
             val conn = ClientConn(socket)
             clients.add(conn)
             Thread({ readLoop(conn) }, "TvRemoteRead").start()
@@ -140,7 +187,7 @@ class TvRemoteServer(
     private fun readLoop(c: ClientConn) {
         try {
             while (running) {
-                val line = c.reader.readLine() ?: break
+                val line = readBoundedLine(c.reader) ?: break
                 if (line.isBlank()) continue
                 handleLine(c, line)
             }
@@ -159,28 +206,39 @@ class TvRemoteServer(
         val msg = try { JSONObject(line) } catch (_: Exception) { return }
         when (msg.optString("cmd")) {
             "pair" -> {
-                if (msg.optString("pin") == pin) {
+                if (pinFailures.get() >= MAX_PIN_FAILURES) {
+                    // Too many wrong PINs: refuse until the server is restarted
+                    // (turning TV mode off and on also makes a new PIN).
+                    c.send(JSONObject().put("ok", false).put("err", "pairing locked").toString())
+                    c.closeSoon()
+                } else if (secretEquals(msg.optString("pin"), pin)) {
                     val token = UUID.randomUUID().toString()
-                    val set = HashSet(prefs.getStringSet(KEY_TOKENS, emptySet()) ?: emptySet())
-                    set.add(token)
-                    prefs.edit().putStringSet(KEY_TOKENS, set).apply()
-                    c.authed = true
+                    val list = loadTokens().toMutableList()
+                    list.add(token)
+                    while (list.size > MAX_TOKENS) list.removeAt(0)
+                    saveTokens(list)
+                    c.markAuthed()
                     c.send(JSONObject().put("ok", true).put("token", token)
                         .put("state", JSONObject(stateOnMain())).toString())
                     onRemoteConnected()
                 } else {
+                    val n = pinFailures.incrementAndGet()
+                    Log.w(TAG, "Wrong TV-mode PIN ($n/$MAX_PIN_FAILURES)")
+                    if (n >= MAX_PIN_FAILURES) status(appContext.getString(R.string.remote_pairing_locked))
                     c.send(JSONObject().put("ok", false).put("err", "bad pin").toString())
+                    c.closeSoon() // one guess per connection
                 }
             }
             "hello" -> {
-                val tokens = prefs.getStringSet(KEY_TOKENS, emptySet()) ?: emptySet()
-                if (msg.optString("token") in tokens) {
-                    c.authed = true
+                val given = msg.optString("token")
+                if (loadTokens().any { secretEquals(given, it) }) {
+                    c.markAuthed()
                     c.send(JSONObject().put("ok", true)
                         .put("state", JSONObject(stateOnMain())).toString())
                     onRemoteConnected()
                 } else {
                     c.send(JSONObject().put("ok", false).put("err", "bad token").toString())
+                    c.closeSoon()
                 }
             }
             "apply" -> {
@@ -251,10 +309,42 @@ class TvRemoteServer(
 
     private fun status(msg: String) = main.post { onStatus(msg) }
 
+    /** Paired tokens, oldest first. Stored newline-joined to keep order. */
+    private fun loadTokens(): List<String> {
+        val p = prefs
+        p.getString(KEY_TOKENS_ORDERED, null)?.let { s ->
+            return s.split('\n').filter { it.isNotBlank() }
+        }
+        // Older versions kept an unordered StringSet.
+        return try { p.getStringSet(KEY_TOKENS, emptySet())?.toList() ?: emptyList() }
+        catch (_: ClassCastException) { emptyList() }
+    }
+
+    private fun saveTokens(list: List<String>) {
+        prefs.edit().remove(KEY_TOKENS).putString(KEY_TOKENS_ORDERED, list.joinToString("\n")).apply()
+    }
+
+    /** Forget every paired remote; they must enter a PIN again. */
+    fun forgetPairedRemotes() {
+        prefs.edit().remove(KEY_TOKENS).remove(KEY_TOKENS_ORDERED).apply()
+        synchronized(clients) { for (c in clients) c.closeQuietly() }
+    }
+
     private inner class ClientConn(private val socket: Socket) {
         val reader = BufferedReader(InputStreamReader(socket.getInputStream()))
         private val writer = BufferedWriter(OutputStreamWriter(socket.getOutputStream()))
         @Volatile var authed = false
+            private set
+
+        fun markAuthed() {
+            authed = true
+            try { socket.soTimeout = 0 } catch (_: Exception) {}
+        }
+
+        /** Close after queued replies have been written. */
+        fun closeSoon() {
+            writeExecutor.execute { closeQuietly() }
+        }
 
         fun send(line: String) {
             writeExecutor.execute {

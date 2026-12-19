@@ -16,7 +16,7 @@ import com.google.android.material.textfield.MaterialAutoCompleteTextView
 class DropdownAutoCompleteTextView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null,
-    defStyleAttr: Int = com.google.android.material.R.attr.autoCompleteTextViewStyle,
+    defStyleAttr: Int = androidx.appcompat.R.attr.autoCompleteTextViewStyle,
 ) : MaterialAutoCompleteTextView(context, attrs, defStyleAttr) {
 
     // Don't call super (EditText's insertion-handle code) and don't consume the touch — return false

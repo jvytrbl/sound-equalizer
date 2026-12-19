@@ -629,7 +629,7 @@ class AudioOutputActivity : AppCompatActivity() {
                 val cornerRadius = layout.boxCornerRadiusTopStart
                 val highlightColor = MaterialColors.getColor(
                     layout,
-                    com.google.android.material.R.attr.colorControlHighlight,
+                    androidx.appcompat.R.attr.colorControlHighlight,
                 )
                 val density = resources.displayMetrics.density
 

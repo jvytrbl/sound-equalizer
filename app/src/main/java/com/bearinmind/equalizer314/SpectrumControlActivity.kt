@@ -213,7 +213,7 @@ class SpectrumControlActivity : AppCompatActivity() {
 
     private fun updateTickHighlight(selectedIdx: Int) {
         val primaryColor = com.google.android.material.color.MaterialColors.getColor(
-            this, com.google.android.material.R.attr.colorPrimary, 0xFFBB86FC.toInt())
+            this, androidx.appcompat.R.attr.colorPrimary, 0xFFBB86FC.toInt())
         for (i in tickLabelViews.indices) {
             if (i == selectedIdx) {
                 tickLabelViews[i].setTextColor(primaryColor)
