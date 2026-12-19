@@ -15,9 +15,11 @@ import kotlin.math.abs
  * quarter to a third of the width, so a fingertip only ever lands on one. Each slider fills
  * from the middle line (Normal) up or down and shows its plain name and level word below.
  *
- * Touch: the column under the finger is the slider; it moves only after a clearly vertical
- * drag, relative to where the drag began (never jumping to the finger), and stays on that
- * slider until the finger lifts. [onDragStart], [onChange] and [onDragEnd] report the drag.
+ * Touch: a slider is grabbed only when the finger starts on (or near) its white handle;
+ * a touch anywhere else is left to the page, so swiping over the sliders scrolls. Once
+ * grabbed it moves after a clearly vertical drag, relative to where the drag began (never
+ * jumping to the finger), and stays on that slider until the finger lifts.
+ * [onDragStart], [onChange] and [onDragEnd] report the drag.
  */
 class EasyBandsView(context: Context) : View(context) {
 
@@ -35,6 +37,9 @@ class EasyBandsView(context: Context) : View(context) {
 
     companion object {
         val GROUPS = arrayOf(0 until 4, 4 until 7, 7 until 10)
+        /** Handle hit box (the handle is 56 x 12 dp; this is a comfortable fingertip around it). */
+        private const val GRAB_X_DP = 40f
+        private const val GRAB_Y_DP = 28f
     }
 
     private val names = PlainLabels.FREQUENCIES.map { PlainLabels.bandName(context, it) }
@@ -106,8 +111,10 @@ class EasyBandsView(context: Context) : View(context) {
     override fun onTouchEvent(e: MotionEvent): Boolean {
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                parent?.requestDisallowInterceptTouchEvent(true)
                 val k = (e.x / colW()).toInt().coerceIn(0, bands().count() - 1)
+                // Not on the handle: let the page have this touch (scrolling).
+                if (!onHandle(k, e.x, e.y)) { dragging = -1; return false }
+                parent?.requestDisallowInterceptTouchEvent(true)
                 dragging = bands().first + k
                 moving = false
                 downX = e.x; downY = e.y
@@ -138,6 +145,12 @@ class EasyBandsView(context: Context) : View(context) {
             }
         }
         return true
+    }
+
+    /** Generous hit box around a handle: ±[GRAB_X_DP] across, ±[GRAB_Y_DP] up and down. */
+    private fun onHandle(k: Int, x: Float, y: Float): Boolean {
+        val i = bands().first + k
+        return abs(x - centerX(k)) <= GRAB_X_DP * d && abs(y - yOf(gains[i])) <= GRAB_Y_DP * d
     }
 
     override fun performClick(): Boolean = super.performClick()

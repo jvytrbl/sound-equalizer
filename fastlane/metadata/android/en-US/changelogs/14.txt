@@ -1,0 +1,3 @@
+Easier scrolling on the Sound tab
+- Sliders now move only when you start on (or near) their white handle. Swiping anywhere else over the sliders scrolls the page, so you no longer change your sound by accident.
+- More space at the bottom of each tab, so the last card (like Volume boost) scrolls fully above the tab bar.

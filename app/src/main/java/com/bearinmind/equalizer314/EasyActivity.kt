@@ -357,7 +357,7 @@ class EasyActivity : AppCompatActivity() {
         page.addView(top)
 
         scroll = ScrollView(this).apply { isVerticalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER; clipToPadding = false }
-        body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(4), dp(16), dp(120)) }
+        body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(4), dp(16), dp(140)) }
         scroll.addView(body)
         page.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
 
@@ -374,7 +374,7 @@ class EasyActivity : AppCompatActivity() {
             page.setPadding(0, bars.top, 0, 0)
             (nav.layoutParams as FrameLayout.LayoutParams).bottomMargin = dp(14) + bars.bottom
             nav.requestLayout()
-            body.setPadding(dp(16), dp(4), dp(16), dp(120) + bars.bottom)
+            body.setPadding(dp(16), dp(4), dp(16), dp(140) + bars.bottom) // tab bar (76 + 14 margin) plus room to breathe
             insets
         }
         render()
