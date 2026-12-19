@@ -13,8 +13,8 @@ android {
         applicationId = "com.jvytrbl.trblwave"
         minSdk = 24
         targetSdk = 36
-        versionCode = 10
-        versionName = "0.2.8"
+        versionCode = 11
+        versionName = "0.3.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

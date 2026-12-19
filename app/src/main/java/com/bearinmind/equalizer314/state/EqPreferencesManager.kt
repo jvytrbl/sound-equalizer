@@ -93,6 +93,7 @@ class EqPreferencesManager(context: Context) {
         const val PRESET_DISABLED_LABEL = "Disable EQ"
 
         // Mirrors SimpleEqController.FREQUENCIES/.Q — change together.
+        const val KEY_LOUDNESS = "loudnessEnabled"
         private val SIMPLE_FREQS = floatArrayOf(31f, 63f, 125f, 250f, 500f, 1000f, 2000f, 4000f, 8000f, 16000f)
         private const val SIMPLE_Q = 1.414
 
@@ -111,9 +112,36 @@ class EqPreferencesManager(context: Context) {
         /** The 10-band EQ Simple mode plays for [gains]. */
         fun simpleEqFor(gains: FloatArray): ParametricEqualizer = ParametricEqualizer().apply {
             clearBands()
-            SIMPLE_FREQS.forEachIndexed { i, f -> addBand(f, gains.getOrElse(i) { 0f }, BiquadFilter.FilterType.BELL, SIMPLE_Q) }
+            val eff = effectiveSimpleGains(gains, playFlat, loudnessExtraDb)
+            SIMPLE_FREQS.forEachIndexed { i, f -> addBand(f, eff[i], BiquadFilter.FilterType.BELL, SIMPLE_Q) }
             isEnabled = true
         }
+
+        /**
+         * Before/after: while true (the "Hold to hear original" button is held)
+         * the Simple sound plays flat. In memory only, so it can never stick
+         * across a restart; the service also clears it after a timeout.
+         */
+        @Volatile @JvmStatic var compareOriginal = false
+
+        /**
+         * "Normal" from the notification: plays flat (no EQ, no boost) until
+         * "Back" is tapped. In memory only: a restart brings your sound back.
+         */
+        @Volatile @JvmStatic var quickNormal = false
+
+        /** True while the sound should play flat (held compare or notification "Normal"). */
+        val playFlat: Boolean get() = compareOriginal || quickNormal
+
+        /** Low-volume loudness lift per Simple band (dB), set by the service from the media volume. */
+        @Volatile @JvmStatic var loudnessExtraDb: FloatArray = FloatArray(10)
+
+        /** The gains actually played: flat while comparing, else saved gains plus the loudness lift. */
+        fun effectiveSimpleGains(gains: FloatArray, flat: Boolean, extra: FloatArray): FloatArray =
+            FloatArray(SIMPLE_FREQS.size) { i ->
+                if (flat) 0f
+                else com.bearinmind.equalizer314.audio.Loudness.combine(gains.getOrElse(i) { 0f }, extra.getOrElse(i) { 0f })
+            }
     }
 
     /** Per-app → preset binding for sessions that broadcast OPEN_AUDIO_EFFECT_CONTROL_SESSION. */
@@ -1203,6 +1231,10 @@ class EqPreferencesManager(context: Context) {
     fun setEasyModeAsked() { prefs.edit().putBoolean("easyModeAsked", true).apply() }
 
     /** Volume boost, 0..100 % (100 % = [com.bearinmind.equalizer314.audio.DynamicsProcessingManager.MAX_VOLUME_BOOST_DB]). */
+    /** Low-volume loudness compensation (Easy Settings). Off by default. */
+    fun isLoudnessEnabled(): Boolean = prefs.getBoolean(KEY_LOUDNESS, false)
+    fun setLoudnessEnabled(on: Boolean) { prefs.edit().putBoolean(KEY_LOUDNESS, on).apply() }
+
     fun getVolumeBoostPercent(): Int = prefs.getInt("volumeBoostPercent", 0).coerceIn(0, 100)
     fun saveVolumeBoostPercent(percent: Int) {
         prefs.edit().putInt("volumeBoostPercent", percent.coerceIn(0, 100)).apply()

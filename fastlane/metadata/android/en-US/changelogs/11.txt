@@ -1,7 +1,10 @@
-- Quick Settings tile: long-pressing the EQ314 tile now opens the app instead of the system App-info page, and the tile is now minimal — just "EQ314 ON" / "EQ314 OFF" with the DynamicsProcessing sub-text removed (issue #34).
-- New EQ on/off control: an ON/OFF button in the graph header (next to the Edit pencil) toggles the EQ, and the bottom-nav EQ status now reflects the real state instead of being stuck on "ON" (issue #9).
-- Per-device "Disable EQ" option in Audio Output. A third device-binding choice (alongside "(none)" and a preset) that fully detaches DynamicsProcessing while that output device is active — for dodging OEM output-effect conflicts like Pixel Adaptive Sound. Shown in red with "N/A" in place of a curve preview (issue #33).
-- Device route changes now recreate the global DP on the new output (a quick stop/start). Fixes the "no sound from speaker after disconnecting Bluetooth until you re-toggle" issue on some devices; may cause a brief audible blip on switch (issue #33).
-- AutoEQ & Presets: tap the currently-selected preset card to save it straight into your custom presets via the same popup as the main screen — no more multi-step round trip (issue #28).
-- Generate Custom EQ: the save-to-presets popup now saves into your actual custom presets and is styled identically to the other Save Custom Preset dialogs across the app (issue #28).
-- Equalizer314 now registers as a system audio-effect control panel, so it shows up in the OEM "sound quality and effects" chooser alongside Wavelet / Poweramp / JamesDSP (issue #28).
+New
+- Hold to hear original: press and hold the button under the curve to hear your music without your EQ and boost, and let go to hear your sound again.
+- Low-volume loudness (Settings, off by default): adds a gentle bass and treble lift as you turn the volume down, and fades out above 60% volume.
+- Notification redesign for Easy mode: it now shows your Easy sound, device, volume and boost, and loudness, plus a Normal / Back to my sound button. Tapping it opens the Easy screen directly.
+
+Security
+- TV remote: one PIN guess per connection, pairing locks after 5 wrong PINs, size limits on messages, a pairing timeout, a connection cap and at most 10 remembered remotes.
+- Audio-session broadcasts from other apps are checked before use.
+- Restoring a backup checks the whole file first, so a bad file changes nothing. A safety copy of your settings is kept, and file size is limited.
+- Updated build tools and libraries (Android Gradle Plugin 8.13, Gradle 8.14, Kotlin 2.2, AndroidX/Material).
