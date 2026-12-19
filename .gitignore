@@ -17,4 +17,5 @@ CLAUDE.md
 ClaudeWebHelp/
 
 # Local working notes — not published
-docs/
+docs/*
+!docs/screenshots/
