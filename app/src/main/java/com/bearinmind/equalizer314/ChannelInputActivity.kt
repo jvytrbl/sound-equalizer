@@ -727,7 +727,7 @@ class ChannelInputActivity : AppCompatActivity() {
                 val cornerRadius = layout.boxCornerRadiusTopStart
                 val highlightColor = MaterialColors.getColor(
                     layout,
-                    com.google.android.material.R.attr.colorControlHighlight,
+                    androidx.appcompat.R.attr.colorControlHighlight,
                 )
                 val mask = android.graphics.drawable.GradientDrawable().apply {
                     shape = android.graphics.drawable.GradientDrawable.RECTANGLE

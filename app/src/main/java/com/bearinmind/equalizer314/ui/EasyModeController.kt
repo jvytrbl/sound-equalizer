@@ -478,7 +478,7 @@ class EasyModeController(
         val value = TextView(activity).apply {
             textSize = 18f
             setTypeface(typeface, android.graphics.Typeface.BOLD)
-            setTextColor(color(com.google.android.material.R.attr.colorPrimary, 0xFFBB86FC.toInt()))
+            setTextColor(color(androidx.appcompat.R.attr.colorPrimary, 0xFFBB86FC.toInt()))
         }
         titleRow.addView(value)
         cardView.tag = value

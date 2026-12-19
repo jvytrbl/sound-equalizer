@@ -77,7 +77,7 @@ class LimiterActivity : AppCompatActivity() {
         // Refresh nav icon after loadState sets the switch
         val limIcon = findViewById<android.widget.ImageButton>(R.id.navLimiterButton)
         limIcon.imageTintList = android.content.res.ColorStateList.valueOf(
-            if (masterSwitch.isChecked) com.google.android.material.color.MaterialColors.getColor(limIcon, com.google.android.material.R.attr.colorPrimary, 0xFFBB86FC.toInt())
+            if (masterSwitch.isChecked) com.google.android.material.color.MaterialColors.getColor(limIcon, androidx.appcompat.R.attr.colorPrimary, 0xFFBB86FC.toInt())
             else 0xFF555555.toInt()
         )
         if (eqPrefs.getSpectrumEnabled()) startMetering()

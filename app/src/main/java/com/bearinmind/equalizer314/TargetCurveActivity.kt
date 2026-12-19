@@ -133,7 +133,7 @@ class TargetCurveActivity : AppCompatActivity() {
             measurementStatus.text = if (info.isNotBlank()) "$name \u00B7 $info" else name
             measurementStatus.setTextColor(
                 com.google.android.material.color.MaterialColors.getColor(
-                    measurementStatus, com.google.android.material.R.attr.colorPrimary, 0xFFBB86FC.toInt()
+                    measurementStatus, androidx.appcompat.R.attr.colorPrimary, 0xFFBB86FC.toInt()
                 )
             )
         } else {
@@ -149,7 +149,7 @@ class TargetCurveActivity : AppCompatActivity() {
             targetSelectStatus.text = if (type.isNotBlank()) "$name \u00B7 $type" else name
             targetSelectStatus.setTextColor(
                 com.google.android.material.color.MaterialColors.getColor(
-                    targetSelectStatus, com.google.android.material.R.attr.colorPrimary, 0xFFBB86FC.toInt()
+                    targetSelectStatus, androidx.appcompat.R.attr.colorPrimary, 0xFFBB86FC.toInt()
                 )
             )
         } else {

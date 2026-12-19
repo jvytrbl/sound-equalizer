@@ -49,7 +49,7 @@ class LanguageActivity : AppCompatActivity() {
         findViewById<View>(R.id.languageActiveCard).background = GradientDrawable().apply {
             setColor(0x00000000)
             setStroke((2 * density).toInt(),
-                MaterialColors.getColor(listContainer, com.google.android.material.R.attr.colorPrimary))
+                MaterialColors.getColor(listContainer, androidx.appcompat.R.attr.colorPrimary))
             cornerRadius = 12 * density
         }
 

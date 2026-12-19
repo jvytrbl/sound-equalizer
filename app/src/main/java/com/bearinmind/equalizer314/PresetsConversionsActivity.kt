@@ -77,7 +77,7 @@ class PresetsConversionsActivity : AppCompatActivity() {
             val source = eqPrefs.getAutoEqSource() ?: ""
             statusText.text = getString(R.string.name_by_source, name, source)
             statusText.setTextColor(MaterialColors.getColor(
-                statusText, com.google.android.material.R.attr.colorPrimary, 0xFFBB86FC.toInt()))
+                statusText, androidx.appcompat.R.attr.colorPrimary, 0xFFBB86FC.toInt()))
         } else {
             statusText.text = getString(R.string.select_or_import_a_preset)
             statusText.setTextColor(MaterialColors.getColor(
@@ -92,7 +92,7 @@ class PresetsConversionsActivity : AppCompatActivity() {
             val type = eqPrefs.getSelectedTargetType() ?: ""
             statusText.text = if (type.isNotBlank()) "$name · $type" else name
             statusText.setTextColor(MaterialColors.getColor(
-                statusText, com.google.android.material.R.attr.colorPrimary, 0xFFBB86FC.toInt()))
+                statusText, androidx.appcompat.R.attr.colorPrimary, 0xFFBB86FC.toInt()))
         } else {
             statusText.text = getString(R.string.import_measurement_blurb)
             statusText.setTextColor(MaterialColors.getColor(
