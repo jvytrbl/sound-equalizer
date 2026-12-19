@@ -34,6 +34,10 @@ class SessionEffectManager(private val context: Context) {
     private val layouts = mutableMapOf<Int, Layout>()
     /** What each session's DP was last configured with; an identical refresh writes nothing (each write can glitch audio). */
     private val appliedSig = mutableMapOf<Int, String>()
+    /** When each tracked session stopped playing (elapsedRealtime); absent while it plays. */
+    private val idleSince = mutableMapOf<Int, Long>()
+    /** A playback snapshot has arrived, so [playingPackages] can be trusted to say who is playing. */
+    @Volatile private var snapshotSeen = false
     /** Snapshots in a row a DETECTED pair has been missing; it is detached only after [DETACH_AFTER_MISSES]. */
     private val missing = mutableMapOf<Pair<String, Int>, Int>()
     // Insert reverb via the low-level AudioEffect ctor (the SDK ctor gives the silent auxiliary variant).
@@ -179,6 +183,12 @@ class SessionEffectManager(private val context: Context) {
         if (sessionId <= 0) return
         // Power off: the master switch covers per-app effects too — track for the UI, attach nothing.
         if (!eqPrefs.getPowerState()) return
+        // Only apps that are playing (or just paused) carry an EQ. Every DP runs on the output thread, and
+        // effects left on idle apps (a frozen TikTok, a live wallpaper) overloaded it: heard as stuttering.
+        if (!shouldHaveDp(sessionId, packageName)) {
+            releaseDp(sessionId)
+            return
+        }
 
         // Reverb is independent of the EQ binding — attach when the pipeline toggle is on.
         if (eqPrefs.isAudioEffectEnabled(EFFECT_REVERB_NAME)) {
@@ -255,6 +265,7 @@ class SessionEffectManager(private val context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return
 
         playingPackages = playingNow
+        snapshotSeen = true
 
         val newPairs = mutableSetOf<Pair<String, Int>>()
         for ((pkg, sids) in detected) for (sid in sids) newPairs.add(pkg to sid)
@@ -294,6 +305,33 @@ class SessionEffectManager(private val context: Context) {
             }
         }
         if (changed) notifySessionsChanged()
+
+        // Who carries an EQ follows who is playing: attach on (re)start, release after IDLE_RELEASE_MS of silence.
+        val now = android.os.SystemClock.elapsedRealtime()
+        val armed = eqPrefs.usesSessionProcessing() && eqPrefs.getPowerState()
+        for ((sid, info) in sessionInfo.toMap()) {
+            if (info.packageName in playingPackages) idleSince.remove(sid) else idleSince.putIfAbsent(sid, now)
+            if (!armed || sid <= 0) continue
+            val want = shouldHaveDp(sid, info.packageName)
+            if (want && !sessions.containsKey(sid)) attach(sid, info.packageName, info.source)
+            else if (!want && sessions.containsKey(sid)) { releaseDp(sid); notifySessionsChanged() }
+        }
+    }
+
+    /** Playing, or paused for less than [IDLE_RELEASE_MS] with its EQ still on. Before any snapshot, everything qualifies. */
+    private fun shouldHaveDp(sessionId: Int, packageName: String): Boolean {
+        if (!snapshotSeen || packageName in playingPackages) return true
+        val since = idleSince[sessionId] ?: return false
+        return sessions.containsKey(sessionId) && android.os.SystemClock.elapsedRealtime() - since < IDLE_RELEASE_MS
+    }
+
+    private fun releaseDp(sessionId: Int) {
+        sessions.remove(sessionId)?.let {
+            try { it.release() } catch (_: Throwable) {}
+            Log.d(TAG, "Released idle DP session=$sessionId")
+        }
+        layouts.remove(sessionId)
+        appliedSig.remove(sessionId)
     }
 
     /** Session-mode power toggle: release per-session effects (tracking kept) or re-attach every tracked session. */
@@ -493,6 +531,8 @@ class SessionEffectManager(private val context: Context) {
     @Synchronized
     fun detach(sessionId: Int) {
         layouts.remove(sessionId)
+        appliedSig.remove(sessionId)
+        idleSince.remove(sessionId)
         sessions.remove(sessionId)?.let { dp ->
             try { dp.release() } catch (_: Throwable) {}
             Log.d(TAG, "Detached DP from session $sessionId")
@@ -835,6 +875,8 @@ class SessionEffectManager(private val context: Context) {
         const val EFFECT_REVERB_NAME = "ENVIRONMENTAL_REVERB"
         /** Snapshots in a row a detected stream may be missing before its EQ is taken off. */
         private const val DETACH_AFTER_MISSES = 3
+        /** How long a paused app keeps its EQ before it is released (resuming within it is seamless). */
+        private const val IDLE_RELEASE_MS = 20_000L
         /** Sentinel written then read back to see whether the engine stores the reflections params. */
         private const val PROBE_DELAY_MS = 25
         /** AOSP's ReverbConvertLevel table: combined millibels → 0..100 wet mix. */
