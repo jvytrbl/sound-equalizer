@@ -1,0 +1,5 @@
+Clearer battery chips in the notification
+- A real battery shape that fills up and empties, like your status bar, so a full battery clearly looks full.
+- The percentage is now bright and easy to read (it was dark grey on dark), and turns red at 15% or below.
+- Shorter names, so the model fits: "SOUNDPEATS Air6 HS" shows as "Air6 HS".
+- A small headphones icon in front of each chip.

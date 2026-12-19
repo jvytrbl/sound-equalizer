@@ -1625,7 +1625,8 @@ class EqService : Service() {
                     if (c.low) R.layout.notif_battery_chip_low else R.layout.notif_battery_chip_normal)
                 chip.setTextViewText(R.id.chip_name, c.name)
                 chip.setTextViewText(R.id.chip_pct, getString(R.string.notif_battery_pct, c.level))
-                chip.setProgressBar(R.id.chip_bar, 100, c.level, false)
+                // The battery's fill follows the image level (0..10000); a sliver stays visible near 0%.
+                chip.setInt(R.id.chip_battery, "setImageLevel", c.level.coerceAtLeast(5) * 100)
                 if (c.current) chip.setInt(R.id.chip, "setBackgroundResource", R.drawable.notif_chip_bg_current)
                 chip.setContentDescription(R.id.chip, getString(R.string.notif_battery_desc, c.name, c.level))
                 big.addView(R.id.notif_chips, chip)

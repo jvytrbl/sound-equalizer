@@ -6,5 +6,5 @@
     <color name="notif_chip_fill">#0DFFFFFF</color>
     <color name="notif_chip_fill_current">#1F9BE3B0</color>
     <color name="notif_chip_stroke">#1AFFFFFF</color>
-    <color name="notif_chip_track">#29FFFFFF</color>
+    <color name="notif_chip_icon">#E7E9F2</color>
 </resources>

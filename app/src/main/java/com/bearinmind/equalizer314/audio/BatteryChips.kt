@@ -20,7 +20,20 @@ object BatteryChips {
             .distinctBy { it.address.uppercase() }
             .sortedWith(compareByDescending<Device> { it.address.equals(currentAddress, ignoreCase = true) }
                 .thenBy { it.name.lowercase() })
-            .map { Chip(it.name.trim(), it.level, it.address.equals(currentAddress, ignoreCase = true), it.level <= LOW_PERCENT) }
+            .map { Chip(shortName(it.name), it.level, it.address.equals(currentAddress, ignoreCase = true), it.level <= LOW_PERCENT) }
+
+    /**
+     * Drops a leading all-caps brand when more words follow, so the model fits a chip:
+     * "SOUNDPEATS Air6 HS" -> "Air6 HS", "JBL Tune 510BT" -> "Tune 510BT"; "Pixel Watch" stays.
+     */
+    fun shortName(name: String): String {
+        val words = name.trim().split(Regex("\\s+"))
+        if (words.size < 2) return name.trim()
+        val first = words[0]
+        val isBrand = first.length >= 2 && first.any { it.isLetter() } &&
+            first.all { it.isUpperCase() || !it.isLetter() } && first.none { it.isDigit() }
+        return if (isBrand) words.drop(1).joinToString(" ") else name.trim()
+    }
 
     /** "Trblwave · Air6 HS 80%" when the device you're listening on reports battery, else null. */
     fun collapsedTitle(appName: String, chips: List<Chip>): String? =
