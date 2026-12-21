@@ -93,6 +93,7 @@ class EqService : Service() {
         const val EXTRA_DETECTED_BUNDLE = "detected_bundle"
         /** Reserved bundle key: String[] of packages currently in STATE_PLAYING. */
         const val EXTRA_PLAYING_PACKAGES_KEY = "_playing_packages_"
+        const val EXTRA_STARTED_SESSIONS_KEY = "_started_sessions_"
         /** Notification access revoked — release detection-path per-session effects. */
         const val ACTION_RELEASE_DETECTED = "com.bearinmind.equalizer314.RELEASE_DETECTED"
         /** "Skip system sounds" flipped — re-evaluate the bypass immediately. */
@@ -1123,17 +1124,22 @@ class EqService : Service() {
                 val bundle = intent.getBundleExtra(EXTRA_DETECTED_BUNDLE)
                 val detected = mutableMapOf<String, Set<Int>>()
                 var playingNow: Set<String> = emptySet()
+                var startedSessions: Set<Int>? = null
                 if (bundle != null) {
                     for (key in bundle.keySet()) {
                         if (key == EXTRA_PLAYING_PACKAGES_KEY) {
                             playingNow = bundle.getStringArray(key)?.toSet().orEmpty()
                             continue
                         }
+                        if (key == EXTRA_STARTED_SESSIONS_KEY) {
+                            startedSessions = bundle.getIntArray(key)?.toSet()
+                            continue
+                        }
                         val ints = bundle.getIntArray(key) ?: continue
                         detected[key] = ints.toSet()
                     }
                 }
-                sessionEffects?.observeDetectedPlayback(detected, playingNow)
+                sessionEffects?.observeDetectedPlayback(detected, playingNow, startedSessions)
                 onPlayingPackagesChanged(playingNow)
                 currentPlayingPackages = playingNow
                 // App bindings in System-wide mode: a playing bound app drives (or bypasses) the global DP.

@@ -38,6 +38,19 @@ class SessionEffectManager(private val context: Context) {
     private val idleSince = mutableMapOf<Int, Long>()
     /** A playback snapshot has arrived, so [playingPackages] can be trusted to say who is playing. */
     @Volatile private var snapshotSeen = false
+    /** Sessions with a started player in the last dump; null when the dump gave no player states. */
+    @Volatile private var startedSessions: Set<Int>? = null
+
+    private fun appSessions(pkg: String): Set<Int> =
+        sessionInfo.values.filter { it.packageName == pkg }.map { it.sessionId }.toSet()
+
+    /** This session's own player is playing (falls back to the app's state when the dump can't tell). */
+    private fun sessionPlaying(sid: Int, pkg: String): Boolean =
+        SessionPlaying.isPlaying(sid, pkg, playingPackages, startedSessions, appSessions(pkg))
+
+    /** For the problem report: the started-session set from the last snapshot. */
+    fun startedSessionsForReport(): Set<Int>? = startedSessions
+
     /** Snapshots in a row a DETECTED pair has been missing; it is detached only after [DETACH_AFTER_MISSES]. */
     private val missing = mutableMapOf<Pair<String, Int>, Int>()
     // Insert reverb via the low-level AudioEffect ctor (the SDK ctor gives the silent auxiliary variant).
@@ -176,7 +189,7 @@ class SessionEffectManager(private val context: Context) {
         // Track before the routing-mode gate so "Now playing" works in System-wide too.
         sessionInfo[sessionId] = ActiveSession(
             sessionId, packageName, binding?.presetName, source,
-            isPlaying = playingPackages.contains(packageName),
+            isPlaying = sessionPlaying(sessionId, packageName),
         )
         notifySessionsChanged()
 
@@ -267,10 +280,12 @@ class SessionEffectManager(private val context: Context) {
     fun observeDetectedPlayback(
         detected: Map<String, Set<Int>>,
         playingNow: Set<String> = emptySet(),
+        started: Set<Int>? = null,
     ) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return
 
         playingPackages = playingNow
+        startedSessions = started
         snapshotSeen = true
 
         val newPairs = mutableSetOf<Pair<String, Int>>()
@@ -304,7 +319,7 @@ class SessionEffectManager(private val context: Context) {
         // Reconcile isPlaying for every row; notify once if anything changed.
         var changed = false
         for ((sid, info) in sessionInfo.toMap()) {
-            val nowPlaying = playingPackages.contains(info.packageName)
+            val nowPlaying = sessionPlaying(sid, info.packageName)
             if (info.isPlaying != nowPlaying) {
                 sessionInfo[sid] = info.copy(isPlaying = nowPlaying)
                 changed = true
@@ -316,7 +331,7 @@ class SessionEffectManager(private val context: Context) {
         val now = android.os.SystemClock.elapsedRealtime()
         val armed = eqPrefs.usesSessionProcessing() && eqPrefs.getPowerState()
         for ((sid, info) in sessionInfo.toMap()) {
-            if (info.packageName in playingPackages) idleSince.remove(sid) else idleSince.putIfAbsent(sid, now)
+            if (sessionPlaying(sid, info.packageName)) idleSince.remove(sid) else idleSince.putIfAbsent(sid, now)
             if (!armed || sid <= 0) continue
             val want = shouldHaveDp(sid, info.packageName)
             if (want && !sessions.containsKey(sid)) attach(sid, info.packageName, info.source)
@@ -326,7 +341,10 @@ class SessionEffectManager(private val context: Context) {
 
     /** Playing, or paused for less than [IDLE_RELEASE_MS] with its EQ still on. Before any snapshot, everything qualifies. */
     private fun shouldHaveDp(sessionId: Int, packageName: String): Boolean {
-        if (!snapshotSeen || packageName in playingPackages) return true
+        if (!snapshotSeen || sessionPlaying(sessionId, packageName)) return true
+        val app = appSessions(packageName)
+        // Another player of the same app took over (e.g. a TikTok swipe): let this one go now.
+        if (SessionPlaying.replacedBySibling(sessionId, app) { sessionPlaying(it, packageName) }) return false
         val since = idleSince[sessionId] ?: return false
         return sessions.containsKey(sessionId) && android.os.SystemClock.elapsedRealtime() - since < IDLE_RELEASE_MS
     }

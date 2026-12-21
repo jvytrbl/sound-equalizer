@@ -58,7 +58,10 @@ object DiagnosticsReport {
         val effects = service?.sessionEffects
         if (effects == null) line("(service not connected)") else {
             line("Attached to: " + effects.getAttachedPackages().joinToString().ifEmpty { "nothing" })
-            for (s in effects.getActiveSessions()) line("session ${s.sessionId} ${s.packageName} source=${s.source} playing=${s.isPlaying}")
+            val started = effects.startedSessionsForReport()
+            line("Started players (from dump): ${started?.sorted()?.joinToString() ?: "unknown"}")
+            for (s in effects.getActiveSessions()) line("session ${s.sessionId} ${s.packageName} source=${s.source} playing=${s.isPlaying}" +
+                " started=${started?.contains(s.sessionId) ?: "?"}")
         }
 
         section("Audio effects on each stream (media.audio_flinger)")

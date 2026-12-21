@@ -232,6 +232,10 @@ class PlaybackListenerService : NotificationListenerService() {
         for ((pkg, sids) in merged) {
             bundle.putIntArray(pkg, sids.toIntArray())
         }
+        // Which players are really started (null: the dump didn't say).
+        AudioPolicyDumpParser.lastStartedSessions?.takeIf { dumpResult.isNotEmpty() }?.let {
+            bundle.putIntArray(EqService.EXTRA_STARTED_SESSIONS_KEY, it.toIntArray())
+        }
         if (playingNow.isNotEmpty()) {
             bundle.putStringArray(
                 EqService.EXTRA_PLAYING_PACKAGES_KEY,

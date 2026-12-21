@@ -26,6 +26,13 @@ object AudioPolicyDumpParser {
     private val POWERAMP_SESSION: Pattern =
         Pattern.compile("(?i)session\\s?id:\\s*(\\d+)")
 
+    /**
+     * Sessions whose player showed `state:started` in the last [dump], or null when the
+     * dump carried no player states (older format, or the dump failed).
+     */
+    @Volatile var lastStartedSessions: Set<Int>? = null
+        private set
+
     /** Playing apps grouped by package (an app may own several sessions); [timeoutMs] caps the blocking pipe read. */
     fun dump(context: Context, timeoutMs: Long = 1500L): Map<String, Set<Int>> {
         return try {
@@ -33,6 +40,7 @@ object AudioPolicyDumpParser {
         } catch (t: Throwable) {
             // DUMP denied, hidden-API blocklist, OOM or IO error — all land here.
             Log.w(TAG, "dump failed, falling back to public-API-only path", t)
+            lastStartedSessions = null
             emptyMap()
         }
     }
@@ -40,15 +48,27 @@ object AudioPolicyDumpParser {
     private fun dumpInternal(context: Context, timeoutMs: Long): Map<String, Set<Int>> {
         val unmatched = mutableListOf<String>()
         val uidToSessions = mutableMapOf<Int, MutableSet<Int>>()
+        val started = mutableSetOf<Int>()
+        var stateSeen = false
 
         streamDump("audio", timeoutMs) { line ->
+            // Per-player state, for telling a playing player from a paused or pre-loaded one.
+            if ((line.startsWith("  AudioPlaybackConfiguration ") || line.startsWith("AudioPlaybackConfiguration ")) &&
+                line.contains(" state:")) {
+                stateSeen = true
+                if (line.contains(" state:started")) {
+                    val m = POWERAMP_SESSION.matcher(line)
+                    if (m.find()) m.group(1)?.toIntOrNull()?.takeIf { it > 0 }?.let { started.add(it) }
+                }
+            }
             if (tryParsePowerampLine(line, uidToSessions)) return@streamDump
             if (tryParseWaveletLine(line, uidToSessions)) return@streamDump
             // Sample unrecognised lines for format-drift triage (debug builds only).
             if (BuildConfig.DEBUG && unmatched.size < 20 && line.isNotBlank()) {
                 unmatched.add(line)
             }
-        } ?: return emptyMap()
+        } ?: run { lastStartedSessions = null; return emptyMap() }
+        lastStartedSessions = if (stateSeen) started.toSet() else null
 
         if (BuildConfig.DEBUG && uidToSessions.isEmpty() && unmatched.isNotEmpty()) {
             Log.d(TAG, "no rows matched; first ${unmatched.size} unmatched lines for triage:")
